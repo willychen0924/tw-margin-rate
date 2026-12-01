@@ -6,6 +6,15 @@ REVIEW_FILE = Path(__file__).resolve().parents[2] / 'data/reference/publication-
 MARKET_CAP_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261114.json')
 CAPITAL_ACTION_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261117.json')
 RUNLONG_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261125.json')
+SHANGMAO_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261202.json')
+
+def absent_position_review(seed, days):
+    # Separate from reviewed(): never authorizes a normal position or balance.
+    record = json.loads(SHANGMAO_REVIEW_FILE.read_text())
+    if (record['policy'] == 'exact_event_absent_from_both_official_margin_lists_local_margin_and_portfolio'
+            and record['seed'] == seed and record['days'] == days):
+        return record
+    return None
 
 def reviewed(kind, value):
     # Explicit files and scopes: a market-cap-only approval must never authorize

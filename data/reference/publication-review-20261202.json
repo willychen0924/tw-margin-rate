@@ -1,0 +1,81 @@
+{
+  "policy": "exact_event_absent_from_both_official_margin_lists_local_margin_and_portfolio",
+  "authorized_on": "2026-12-02",
+  "scope": "僅適用 11/30 尚茂完整事件與本次三日均無融資持倉；缺列不等同於官方回報零張。不核准其他事件、跨日餘額、市值或歷史變動。",
+  "event": {
+    "market": "tpex",
+    "row": [
+      "8291",
+      "尚茂",
+      "1151119",
+      "0.49000000",
+      "0.00000000",
+      "彌補虧損",
+      "1151130",
+      "不適用",
+      "不適用",
+      "52.04"
+    ]
+  },
+  "seed": "2026-11-27",
+  "days": [
+    "2026-11-30",
+    "2026-12-01"
+  ],
+  "verified_universes": {
+    "2026-11-27": {
+      "twse": {
+        "count": 1312,
+        "sha256": "4b3b26b213503181ff5ef1ba582f79e9ba2e5cef5861088a638e726332352aeb"
+      },
+      "tpex": {
+        "count": 923,
+        "sha256": "6958e69376c48a56949713ca483b1deaa902a1e7045a35b9b8fce438010d4847"
+      },
+      "local_margin": {
+        "count": 2235,
+        "sha256": "542efc8ca92d1860afe4b0ea5b6f62814e2579f4e6b6df51386f375672219687"
+      },
+      "portfolio": {
+        "count": 1866,
+        "sha256": "6f45916666e2de6aa71ebf667f51e38e6e6f12c7b3c9d10b50acd4f20009cd6d"
+      }
+    },
+    "2026-11-30": {
+      "twse": {
+        "count": 1314,
+        "sha256": "09b5b438adedc60f0ee1c389a0edd3e1e77b48de2e562ff3e3706b72898bcc7b"
+      },
+      "tpex": {
+        "count": 924,
+        "sha256": "bb91b816b339c78aa040d534a62ca3cb4fdf9c7ae26f129ddc1d69019b0d35b4"
+      },
+      "local_margin": {
+        "count": 2238,
+        "sha256": "1c0a710e281c7caa84ef194cbefbdf7ebafb623f6872c089aef60083af5960b3"
+      },
+      "portfolio": {
+        "count": 1867,
+        "sha256": "1d57bb6dd55d4f599d9967d8533e11041e6acff378aae11c08cb17fca48ab94e"
+      }
+    },
+    "2026-12-01": {
+      "twse": {
+        "count": 1314,
+        "sha256": "09b5b438adedc60f0ee1c389a0edd3e1e77b48de2e562ff3e3706b72898bcc7b"
+      },
+      "tpex": {
+        "count": 924,
+        "sha256": "bb91b816b339c78aa040d534a62ca3cb4fdf9c7ae26f129ddc1d69019b0d35b4"
+      },
+      "local_margin": {
+        "count": 2238,
+        "sha256": "1c0a710e281c7caa84ef194cbefbdf7ebafb623f6872c089aef60083af5960b3"
+      },
+      "portfolio": {
+        "count": 1867,
+        "sha256": "1d57bb6dd55d4f599d9967d8533e11041e6acff378aae11c08cb17fca48ab94e"
+      }
+    }
+  }
+}

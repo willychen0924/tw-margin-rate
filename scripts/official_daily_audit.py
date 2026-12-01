@@ -4,13 +4,14 @@ from pathlib import Path
 import pandas as pd
 import requests
 import time
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'scripts'), str(ROOT/'src')]
 import build_margin_maintenance_history as builder
 from fetch_margin_money_history import TpexCertificateAdapter
-from tw_margin_rate.publication_reviews import reviewed
+from tw_margin_rate.publication_reviews import reviewed, absent_position_review
 from tw_margin_rate.timing import timed, measured
 
 OUT = None
@@ -74,6 +75,8 @@ def capture():
 def fetch():
     base=OUT/'official';base.mkdir(exist_ok=True)
     jobs=[(market,kind,day) for day in DAYS for market in ('twse','tpex') for kind in ('margin','quotes')]
+    if absent_position_review(SEED,DAYS):
+        jobs.extend((market,'margin',SEED) for market in ('twse','tpex'))
     def get(job):
         market,kind,day=job
         session=requests.Session()
@@ -200,29 +203,87 @@ def validate_report(result):
                     f'{label} {code} 跨日餘額異常，停止而不推定拆股')
 
 
+TP_ACTION_FIELDS = ['代號','名稱','停止買賣日期','減資換股率','每股退還股款(元)','減資原因',
+                    '恢復買賣日期','減資後現金增資配股率','現金增資認購價(元)','恢復買賣參考價']
+
+
+def tpex_actions_for_day(tp, day):
+    d=date.fromisoformat(day)
+    label=f'TPEx {day} 公司行動'
+    require(tp.get('stat')=='ok' and tp.get('date')==day.replace('-',''),label+' 回應狀態或日期不符')
+    tables=tp.get('tables')
+    require(isinstance(tables,list) and len(tables)==1 and isinstance(tables[0],dict),label+' 表缺失')
+    t=tables[0]
+    require(t.get('title')=='櫃檯買賣中心減資預告表' and
+            (t.get('subtitle') or '').split()==[f'{d.year-1911}年{d.month}月{d.day}日','減資預告表'],
+            label+' 表名或表內日期不符')
+    require(t.get('fields')==TP_ACTION_FIELDS,label+' 欄位改變')
+    rows=t.get('data')
+    require(isinstance(rows,list) and type(t.get('totalCount')) is int and len(rows)==t['totalCount'],
+            label+' 筆數不符')
+    result=[]
+    for row in rows:
+        require(isinstance(row,list) and len(row)==len(TP_ACTION_FIELDS) and
+                isinstance(row[6],str) and len(row[6])==7 and row[6].isascii() and row[6].isdigit(),
+                label+' 事件或恢復日格式不符')
+        try:
+            resume=date(int(row[6][:3])+1911,int(row[6][3:5]),int(row[6][5:]))
+        except ValueError:
+            raise RuntimeError(label+' 恢復日無效') from None
+        if resume==d:
+            result.append({'market':'tpex','row':row})
+    return result
+
+
+def verify_absent_ids(ids, code, expected):
+    ids=sorted(str(x).strip() for x in ids)
+    actual={'count':len(ids),'sha256':hashlib.sha256('\n'.join(ids).encode()).hexdigest()}
+    require(code not in ids and len(ids)>700 and actual==expected,
+            '已查核無融資持倉狀態或來源名單改變，須重新審查')
+
+
+def verify_absent_event(record):
+    code=record['event']['row'][0]  # reviewed TPEx event, code in column zero
+    for day in [SEED,*DAYS]:
+        expected=record['verified_universes'][day]
+        for market in ('twse','tpex'):
+            p=json.loads((OUT/f'official/{market}-margin-{day}.json').read_text())
+            require(p.get('date')==day.replace('-','') and str(p.get('stat')).lower()=='ok',
+                    '無持倉查核：官方融資表日期或狀態不符')
+            table=p['tables'][1 if market=='twse' else 0]
+            require(table['fields'][:2]==['代號','名稱'],'無持倉查核：官方融資表欄位不符')
+            verify_absent_ids((r[0] for r in table['data']),code,expected[market])
+        local=pd.read_parquet(STOCK_DATA/f'raw/chips_margin/{day[:4]}/{day}.parquet',columns=['date','stock_id'])
+        require(set(local.date.astype(str))=={day},'無持倉查核：逐股融資資料日期不符')
+        verify_absent_ids(local.stock_id,code,expected['local_margin'])
+        replay=json.loads((OUT/f'portfolio-{day}.json').read_text())
+        verify_absent_ids((r['stock_id'] for r in replay),code,expected['portfolio'])
+
+
 def check_actions():
     session=requests.Session()
     session.mount('https://www.tpex.org.tw', TpexCertificateAdapter())
     tw=request_json(session,'GET','https://www.twse.com.tw/exchangeReport/TWTAUU',
         params={'startDate':DAYS[0].replace('-',''),'endDate':DAYS[-1].replace('-',''),'response':'json'})
-    tp=request_json(session,'POST','https://www.tpex.org.tw/www/zh-tw/bulletin/decap',data={'response':'json'})
     save(OUT/'official/twse-capital-reductions.json',tw)
-    save(OUT/'official/tpex-capital-reductions.json',tp)
     require(tw.get('stat')=='OK' or '沒有符合條件' in tw.get('stat',''), 'TWSE 公司行動回應不明')
-    require(bool(tp.get('tables')) and any(t.get('data') for t in tp['tables']), 'TPEx 公司行動表缺失')
     if tw.get('data'):
         require(tw.get('fields',[])[:2]==['恢復買賣日期','股票代號'], 'TWSE 公司行動代號欄位改變')
     events=[]
     for r in tw.get('data',[]):
         events.append({'market':'twse','row':r})
-    compact={str(int(d[:4])-1911)+d[5:7]+d[8:10] for d in DAYS}
-    for table in tp['tables']:
-        fields=table.get('fields') or []
-        require(fields[:1]==['代號'] and '恢復買賣日期' in fields, 'TPEx 公司行動欄位改變')
-        i=table['fields'].index('恢復買賣日期')
-        events.extend({'market':'tpex','row':r} for r in table.get('data',[]) if r[i] in compact)
-    unreviewed = [event for event in events if not reviewed('company_actions', event)]
-    for event in events:
+    for day in DAYS:
+        tp=request_json(session,'POST','https://www.tpex.org.tw/www/zh-tw/bulletin/decap',
+                        data={'date':day.replace('-','/'),'response':'json'})
+        save(OUT/f'official/tpex-capital-reductions-{day}.json',tp)
+        events.extend(tpex_actions_for_day(tp,day))
+    absence=absent_position_review(SEED,DAYS)
+    if absence is not None:
+        require(events.count(absence['event'])==1,'已核准的櫃買事件缺失、重複或改變')
+        verify_absent_event(absence)
+    remaining=[e for e in events if absence is None or e!=absence['event']]
+    unreviewed = [event for event in remaining if not reviewed('company_actions', event)]
+    for event in remaining:
         if event not in unreviewed:
             # Review binds the actual holdings and unchanged cost, not just a code.
             # TWSE starts with the resumption date; TPEx starts with the code.
@@ -233,7 +294,7 @@ def check_actions():
                 require(len(rows)==1, '已查核公司行動缺少候選持倉')
                 r=rows[0]
                 require(reviewed('portfolios', {'date':day,'market':r['market'],'code':r['stock_id'],'balance':r['MarginPurchaseTodayBalance'],'average_cost':r['average_cost']}), '已查核公司行動的持倉或成本改變，須重新審查')
-    save(OUT/'company-action-review.json',{'events_in_window':events,'unreviewed':unreviewed,'policy':'Exact human-reviewed events only; source checks remain mandatory; no formula changes.'})
+    save(OUT/'company-action-review.json',{'events_in_window':events,'verified_absent_position':absence,'unreviewed':unreviewed,'policy':'Exact human-reviewed events only; source checks remain mandatory; no formula changes.'})
     require(not unreviewed, '本次有減資恢復交易事件，須人工查核；未套用或忽略事件')
 
 

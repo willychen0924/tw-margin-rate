@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 import sys
 import tempfile
@@ -30,8 +31,9 @@ class CapitalActionReviewTests(unittest.TestCase):
         holdings = self.holdings if holdings is None else holdings
         tw = {'stat':'OK', 'fields':TW_FIELDS if tw_fields is None else tw_fields,
               'data':[e['row'] for e in events if e['market']=='twse']}
-        tp = {'tables':[{'fields':TP_FIELDS if tp_fields is None else tp_fields,
-                         'data':[e['row'] for e in events if e['market']=='tpex']}]}
+        tp_rows=[e['row'] for e in events if e['market']=='tpex']
+        tp = self.daily_table(day,tp_rows)
+        tp['tables'][0]['fields']=TP_FIELDS if tp_fields is None else tp_fields
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory); (out/'official').mkdir()
             (out/f'portfolio-{day}.json').write_text(json.dumps(holdings))
@@ -39,6 +41,37 @@ class CapitalActionReviewTests(unittest.TestCase):
                  patch.object(audit,'request_json',side_effect=[tw,tp]):
                 audit.check_actions()
             return json.loads((out/'company-action-review.json').read_text())
+
+    @staticmethod
+    def daily_table(day,rows):
+        y,m,d=map(int,day.split('-'))
+        return {'stat':'ok','date':day.replace('-',''),'tables':[{
+            'title':'櫃檯買賣中心減資預告表','subtitle':f'{y-1911}年{m}月{d}日  減資預告表',
+            'fields':TP_FIELDS,'totalCount':len(rows),'data':rows}]}
+
+    def test_tpex_empty_day_requires_complete_dated_response(self):
+        day='2026-12-01'
+        p=self.daily_table(day,[])
+        self.assertEqual(audit.tpex_actions_for_day(p,day),[])
+        for key,value in [('stat','error'),('date','20261130'),('tables',[])]:
+            with self.assertRaises(RuntimeError): audit.tpex_actions_for_day(dict(p,**{key:value}),day)
+        for key,value in [('data',None),('totalCount',1),('totalCount',False),('fields',[]),
+                          ('title',''),('subtitle','115年11月30日  減資預告表')]:
+            bad=copy.deepcopy(p);bad['tables'][0][key]=value
+            with self.assertRaises(RuntimeError): audit.tpex_actions_for_day(bad,day)
+
+    def test_empty_december_must_not_hide_november_action(self):
+        days=['2026-11-30','2026-12-01']
+        row=['8291','尚茂','1151119','0.49000000','0.00000000','彌補虧損','1151130','不適用','不適用','52.04']
+        with tempfile.TemporaryDirectory() as directory:
+            out=Path(directory);(out/'official').mkdir()
+            with patch.object(audit,'DAYS',days),patch.object(audit,'OUT',out),patch.object(
+                    audit,'request_json',side_effect=[{'stat':'OK'},self.daily_table(days[0],[row]),
+                                                      self.daily_table(days[1],[])]) as fetch:
+                with self.assertRaisesRegex(RuntimeError,'人工查核'): audit.check_actions()
+                self.assertEqual([c.kwargs['data']['date'] for c in fetch.call_args_list[1:]],['2026/11/30','2026/12/01'])
+            self.assertEqual(json.loads((out/'company-action-review.json').read_text())['unreviewed'],
+                             [{'market':'tpex','row':row}])
 
     def test_only_two_events_two_portfolios_one_adjustment_authorized(self):
         self.assertEqual([e['row'][1 if e['market']=='twse' else 0] for e in self.events], ['3714','4534'])
@@ -53,6 +86,44 @@ class CapitalActionReviewTests(unittest.TestCase):
                 self.assertTrue(reviews.reviewed(kind,row))
                 changed=copy.deepcopy(row);changed['extra']='not reviewed'
                 self.assertFalse(reviews.reviewed(kind,changed))
+
+    def test_absent_review_has_exact_window_event_and_no_other_permissions(self):
+        seed='2026-11-27';days=['2026-11-30','2026-12-01']
+        record=reviews.absent_position_review(seed,days)
+        self.assertEqual(record['event'],{'market':'tpex','row':['8291','尚茂','1151119','0.49000000','0.00000000','彌補虧損','1151130','不適用','不適用','52.04']})
+        self.assertEqual(set(record['verified_universes']),{seed,*days})
+        for d in [seed,*days]:
+            self.assertEqual(set(record['verified_universes'][d]),{'twse','tpex','local_margin','portfolio'})
+        self.assertIsNone(reviews.absent_position_review(seed,days[:1]))
+        self.assertIsNone(reviews.absent_position_review('2026-11-26',days))
+        self.assertFalse(reviews.reviewed('company_actions',record['event']))
+        for kind in ('portfolios','balance_adjustments','market_cap_observations'):
+            self.assertNotIn(kind,record)
+
+    def test_absence_is_not_zero_or_an_incomplete_source(self):
+        ids=list(map(str,range(1000,1900)))
+        def sig(rows):
+            return dict(count=len(rows),sha256=hashlib.sha256('\n'.join(sorted(rows)).encode()).hexdigest())
+        audit.verify_absent_ids(reversed(ids),'8291',sig(ids))
+        for rows,expected in (([],sig([])),(ids[:-1],sig(ids)),(ids+['8291'],sig(ids+['8291'])),
+                              (ids[1:]+['9999'],sig(ids))):
+            with self.assertRaisesRegex(RuntimeError,'無融資持倉'):
+                audit.verify_absent_ids(rows,'8291',expected)
+
+    def test_exact_absence_does_not_cover_missing_changed_or_additional_event(self):
+        days=['2026-11-30','2026-12-01'];seed='2026-11-27'
+        row=reviews.absent_position_review(seed,days)['event']['row']
+        changed=row[:-1]+['52.05']
+        for rows,passed in (([row],True),([],False),([changed],False),([row,row],False),([row,changed],False)):
+            with tempfile.TemporaryDirectory() as directory:
+                out=Path(directory);(out/'official').mkdir()
+                with patch.object(audit,'OUT',out),patch.object(audit,'SEED',seed),patch.object(audit,'DAYS',days), \
+                     patch.object(audit,'verify_absent_event') as verify,patch.object(audit,'request_json',side_effect=[
+                         {'stat':'OK'},self.daily_table(days[0],rows),self.daily_table(days[1],[])]):
+                    if passed:
+                        audit.check_actions();verify.assert_called_once()
+                    else:
+                        with self.assertRaises(RuntimeError): audit.check_actions()
 
     def test_twse_uses_second_column_tpex_first_and_binds_costs(self):
         result=self.run_actions()
