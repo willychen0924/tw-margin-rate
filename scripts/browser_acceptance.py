@@ -3,6 +3,14 @@ import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
+# Balance legends use decimal display rounding without thousands separators.
+# toFixed(1) on the binary float 4290.95 would incorrectly expect "4290.9".
+LEGEND_VALUES_JS = """(r) => [
+    r.maintenance.toFixed(1) + "%",
+    r.index.toLocaleString("en-US", {minimumFractionDigits:r.market==="tpex"?1:0, maximumFractionDigits:r.market==="tpex"?1:0}),
+    r.financed_amount.toLocaleString("zh-TW", {minimumFractionDigits:1, maximumFractionDigits:1, useGrouping:false}),
+    r.margin_market_cap_ratio.toFixed(2) + "%"
+]"""
 
 def verify(url, history, output):
     output.mkdir(parents=True, exist_ok=True)
@@ -21,7 +29,7 @@ def verify(url, history, output):
         for market,row in latest.items():
             chart=frame.locator(f'[data-chart="{market}"]')
             # JS formatting, not Python bankers rounding, matches the actual UI.
-            values=page.evaluate('(r)=>[r.maintenance.toFixed(1)+"%",r.index.toLocaleString("en-US",{minimumFractionDigits:r.market==="tpex"?1:0,maximumFractionDigits:r.market==="tpex"?1:0}),r.financed_amount.toFixed(1),r.margin_market_cap_ratio.toFixed(2)+"%"]',dict(row,market=market))
+            values=page.evaluate(LEGEND_VALUES_JS,dict(row,market=market))
             for role,value in zip(('maint-value','index-value','balance-value','ratio-value'),values):
                 expect(chart.locator(f'[data-role="{role}"]')).to_have_text(value)
             for series in ('maint','index','balance','ratio'):
