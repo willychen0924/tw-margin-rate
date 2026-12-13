@@ -3,13 +3,13 @@ import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-# Balance legends use decimal display rounding without thousands separators.
-# toFixed(1) on the binary float 4290.95 would incorrectly expect "4290.9".
+# Match the live legends in web/chart.js, independently of the rendered DOM.
+# TPEx index uses toFixed; money and ratio use decimal locale rounding instead.
 LEGEND_VALUES_JS = """(r) => [
-    r.maintenance.toFixed(1) + "%",
-    r.index.toLocaleString("en-US", {minimumFractionDigits:r.market==="tpex"?1:0, maximumFractionDigits:r.market==="tpex"?1:0}),
+    (Math.round((r.maintenance + Number.EPSILON) * 10) / 10).toFixed(1) + "%",
+    r.market === "twse" ? Math.round(r.index).toLocaleString("zh-TW") : r.index.toFixed(1),
     r.financed_amount.toLocaleString("zh-TW", {minimumFractionDigits:1, maximumFractionDigits:1, useGrouping:false}),
-    r.margin_market_cap_ratio.toFixed(2) + "%"
+    r.margin_market_cap_ratio.toLocaleString("zh-TW", {minimumFractionDigits:2, maximumFractionDigits:2}) + "%"
 ]"""
 
 def verify(url, history, output):
