@@ -11,6 +11,31 @@ class ReviewTests(unittest.TestCase):
     def setUp(self):
         self.record=json.loads(REVIEW_FILE.read_text())
 
+    def test_lianchang_only_exact_resumption_position_and_balance(self):
+        record = json.loads(reviews.LIANCHANG_REVIEW_FILE.read_text())
+        event = {'market': 'twse', 'row': [
+            '115/12/14', '2431', '聯昌', '7.91', '10.87', '11.95', '9.79',
+            '10.85', '--', '彌補虧損', '2431  ,20261201']}
+        key = dict(date='2026-12-14', market='twse', code='2431')
+        for kind, item in (
+            ('company_actions', event),
+            ('portfolios', dict(key, balance=483, average_cost=13.7670796868)),
+            ('balance_adjustments', dict(key, prior=691, yesterday=476)),
+        ):
+            self.assertEqual(record[kind], [item])
+            self.assertTrue(reviewed(kind, item))
+            for field, value in item.items():
+                if field == 'row':
+                    for i in range(len(value)):
+                        changed = value.copy()
+                        changed[i] += '?'
+                        self.assertFalse(reviewed(kind, dict(item, row=changed)))
+                else:
+                    other = value + '?' if isinstance(value, str) else value + 1e-8
+                    self.assertFalse(reviewed(kind, dict(item, **{field: other})))
+        self.assertNotIn('market_cap_observations', record)
+        self.assertFalse(reviewed('market_cap_observations', event))
+
     def test_review_matches_only_exact_facts(self):
         for kind in ('company_actions','balance_adjustments','portfolios','market_cap_observations'):
             item=self.record[kind][0]

@@ -1,0 +1,26 @@
+{
+  "policy": "retain_finmind_inputs_and_existing_model_no_history_rewrite",
+  "authorized_on": "2026-12-14",
+  "scope": "使用者核准沿用既定模型及原歷史，僅接受下列聯昌減資事件、12/14 候選持倉與成本、691 至 476 張的跨日餘額。未核准其他異常或市值修訂。",
+  "limitations": "每千股換發 727.6355244 股，691 張換算約 502.796 張，仍比官方前日餘額多約 26.796 張。實際調帳與融資債務處理未明。按換股率調整舊成本或保留原估計債務的情境，對上市維持率影響均小於 0.001 個百分點；僅供敏感度比較，不套用於正式模型。",
+  "company_actions": [
+    {"market":"twse","row":["115/12/14","2431","聯昌","7.91","10.87","11.95","9.79","10.85","--","彌補虧損","2431  ,20261201"]}
+  ],
+  "portfolios": [
+    {"date":"2026-12-14","market":"twse","code":"2431","balance":483,"average_cost":13.7670796868}
+  ],
+  "balance_adjustments": [
+    {"date":"2026-12-14","market":"twse","code":"2431","prior":691,"yesterday":476}
+  ],
+  "evidence": {
+    "exchange_plan": "https://tcfhcsec.moneydj.com/z/zf/zfz/zfz_907B20E7-6399-4EFA-A229-30F37BC0C3BF.djhtm",
+    "prior_date": "2026-12-11",
+    "prior_average_cost": 13.824536741,
+    "resumption": {"buy":7,"sell":0,"cash_repayment":0,"close":9.86},
+    "saved_twse_json_sha256": {
+      "twse-margin-2026-12-11.json": "b1d30bb211fc26b8c3b9a437974f64d66d9b34937cb43790df52c5b053c5a172",
+      "twse-margin-2026-12-14.json": "258090c2c9f18a3981319dfdadd145259a8fc81a3674b343dac40ef31955bd1f",
+      "twse-capital-reductions.json": "6e0636c4d492b74208d6840b9a49daca778207a9406e8d3a3dc8ced19b556617"
+    }
+  }
+}
