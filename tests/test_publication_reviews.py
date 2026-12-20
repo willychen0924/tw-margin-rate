@@ -11,6 +11,40 @@ class ReviewTests(unittest.TestCase):
     def setUp(self):
         self.record=json.loads(REVIEW_FILE.read_text())
 
+    def test_dec18_batch_is_limited_to_reviewed_values(self):
+        record = json.loads(reviews.DEC18_BATCH_REVIEW_FILE.read_text())
+        key = dict(market='twse', code='6108', date='2026-12-18')
+        expected = {
+            'company_actions': [dict(market='twse', row=[
+                '115/12/18', '6108', '競國', '33.60', '43.71', '48.05', '39.35',
+                '43.70', '--', '退還股款', '6108  ,20261209'])],
+            'portfolios': [
+                dict(key, date='2026-12-17', balance=3328, average_cost=36.3627296302),
+                dict(key, balance=2201, average_cost=36.3627296302)],
+            'balance_adjustments': [dict(key, prior=3328, yesterday=2251)],
+            'market_cap_observations': [dict(market='twse', date='2026-12-16',
+                accepted=1205206.81, observed=1207551.89, difference=2345.08,
+                status='pending_verification')],
+        }
+        for kind, rows in expected.items():
+            self.assertEqual(record[kind], rows)
+            for row in rows:
+                self.assertTrue(reviewed(kind, row))
+                for field, value in row.items():
+                    with self.subTest(kind=kind, field=field):
+                        if field == 'row':
+                            for i in range(len(value)):
+                                changed = value.copy()
+                                changed[i] += '?'
+                                self.assertFalse(reviewed(kind, dict(row, row=changed)))
+                        else:
+                            other = value + '?' if isinstance(value, str) else value + 1e-8
+                            self.assertFalse(reviewed(kind, dict(row, **{field: other})))
+        cap = expected['market_cap_observations'][0]
+        self.assertTrue(revisions_reviewed([], [cap]))
+        self.assertFalse(revisions_reviewed([], [dict(cap, status='accepted')]))
+        self.assertFalse(revisions_reviewed([cap], []))
+
     def test_lianchang_only_exact_resumption_position_and_balance(self):
         record = json.loads(reviews.LIANCHANG_REVIEW_FILE.read_text())
         event = {'market': 'twse', 'row': [

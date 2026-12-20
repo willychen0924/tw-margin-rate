@@ -1,0 +1,27 @@
+{
+  "policy": "retain_finmind_inputs_and_existing_model_no_history_rewrite",
+  "authorized_on": "2026-12-20",
+  "authorization": "同意，保留既定模型與原歷史，只核准本次市值差異紀錄及競國減資與跨日餘額，其他查核全部保留。完整驗證後發布到 12/18，確認上線再一起回報。",
+  "scope": "12/16 上市市值只登記待查差異，不取代原值。12/17、12/18 僅接受本批競國持倉、12/18 完整事件及指定跨日餘額，不改成本公式或門檻。",
+  "market_cap_observations": [
+    {"accepted":1205206.81,"date":"2026-12-16","difference":2345.08,"market":"twse","observed":1207551.89,"status":"pending_verification"}
+  ],
+  "company_actions": [
+    {"market":"twse","row":["115/12/18","6108","競國","33.60","43.71","48.05","39.35","43.70","--","退還股款","6108  ,20261209"]}
+  ],
+  "portfolios": [
+    {"date":"2026-12-17","market":"twse","code":"6108","balance":3328,"average_cost":36.3627296302},
+    {"date":"2026-12-18","market":"twse","code":"6108","balance":2201,"average_cost":36.3627296302}
+  ],
+  "balance_adjustments": [
+    {"date":"2026-12-18","market":"twse","code":"6108","prior":3328,"yesterday":2251}
+  ],
+  "evidence": {
+    "twse_shares": "https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS?date=20261216&selectType=ALLBUT0999&response=json",
+    "finmind_versions": ["20ad95e9f0a9c6a5643181d54d0c56b947ac28ed5a242d02ea967896f9c8fccc","b01ff4f92c50dc5c5a15abdbc862b920b2bb6475ca83ed23a7502dbd17c5583b"],
+    "market_cap": "兩版 1086 檔上市普通股集合相同，144 檔差異合計 2345.08462661 億。以同日收盤價反推股數，原版 144 檔均符合證交所發行股數，重抓版均不同。12/17、12/18 沿用既定 FinMind 來源，不推定股數口徑相同。",
+    "twse_event": "https://www.twse.com.tw/exchangeReport/TWTAUU?startDate=20261217&endDate=20261218&response=json",
+    "exchange_plan": "https://www.moneydj.com/kmdj/news/newsviewer.aspx?a=05adecf4-15d3-47cf-a0cf-a6d7bbb9092a",
+    "limitations": "競國每股退還 3 元，換股率 0.7。3328 張換算 2329.6 張，仍比官方前日餘額多 78.6 張；實際調帳及債務處理未明。當日買進 0、賣出 34、現償 16，餘額 2201 張。不同成本情境的上市維持率差異低於 0.01 個百分點，未將試算套入模型。"
+  }
+}

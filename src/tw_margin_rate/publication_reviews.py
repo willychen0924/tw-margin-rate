@@ -8,6 +8,7 @@ CAPITAL_ACTION_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261117.
 RUNLONG_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261125.json')
 SHANGMAO_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261202.json')
 LIANCHANG_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261214.json')
+DEC18_BATCH_REVIEW_FILE = REVIEW_FILE.with_name('publication-review-20261220.json')
 
 def absent_position_review(seed, days):
     # Separate from reviewed(): never authorizes a normal position or balance.
@@ -26,6 +27,7 @@ def reviewed(kind, value):
         (CAPITAL_ACTION_REVIEW_FILE, ('company_actions', 'balance_adjustments', 'portfolios')),
         (RUNLONG_REVIEW_FILE, ('company_actions', 'balance_adjustments', 'portfolios')),
         (LIANCHANG_REVIEW_FILE, ('company_actions', 'balance_adjustments', 'portfolios')),
+        (DEC18_BATCH_REVIEW_FILE, ('company_actions', 'balance_adjustments', 'portfolios', 'market_cap_observations')),
     )
     for path, kinds in sources:
         if kind not in kinds or not path.exists():
