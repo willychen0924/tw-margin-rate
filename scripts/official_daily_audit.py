@@ -4,6 +4,8 @@ from pathlib import Path
 import pandas as pd
 import requests
 import time
+import re
+from contextlib import nullcontext
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -13,6 +15,7 @@ import build_margin_maintenance_history as builder
 from fetch_margin_money_history import TpexCertificateAdapter
 from tw_margin_rate.publication_reviews import reviewed, absent_position_review
 from tw_margin_rate.timing import timed, measured
+import risk_review as risk
 
 OUT = None
 HISTORY = None
@@ -24,7 +27,7 @@ CAP = None
 
 def require(condition, message):
     if not condition:
-        raise RuntimeError(message)
+        raise risk.ReviewError(message)
 
 def request_json(session, method, url, **kwargs):
     for attempt in range(3):
@@ -72,11 +75,10 @@ def capture():
     print('Full rebuild exact:',payload['markets']==HISTORY['markets'],flush=True)
 
 @timed('官方逐股來源下載')
-def fetch():
+def fetch(review):
     base=OUT/'official';base.mkdir(exist_ok=True)
     jobs=[(market,kind,day) for day in DAYS for market in ('twse','tpex') for kind in ('margin','quotes')]
-    if absent_position_review(SEED,DAYS):
-        jobs.extend((market,'margin',SEED) for market in ('twse','tpex'))
+    jobs.extend((market,'margin',SEED) for market in ('twse','tpex'))
     def get(job):
         market,kind,day=job
         session=requests.Session()
@@ -97,8 +99,12 @@ def fetch():
         save(target,payload)
         print('Official saved',market,kind,day,flush=True)
         return {'market':market,'kind':kind,'date':day,'url':url,'sha256':hashlib.sha256(target.read_bytes()).hexdigest()}
+    sources=[]
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        sources=list(pool.map(get,jobs))
+        futures={pool.submit(get,job):job for job in jobs}
+        for future,(market,kind,day) in futures.items():
+            with review.checking(f'{day} {market} 官方{("融資" if kind=="margin" else "行情")}下載'):
+                sources.append(future.result())
     save(OUT/'source-manifest.json',sources)
 
 @timed('官方逐股獨立計算')
@@ -174,33 +180,44 @@ def check():
     save(OUT/'independent-report.json',result)
     print(json.dumps([{k:r[k] for k in ('date','market','independent_rate','published_rate','same_rounded_rate','same_balance','same_money','gap_pp','discontinuities','margin_mismatches','valid_close_mismatches','universe_diff','cost_mismatches')} for r in result['days']],ensure_ascii=False,indent=2))
 
-def fetch_caps():
+def fetch_caps(review):
     from fetch_market_cap_history import TPEX_DAILY_MARKET_VALUE_URL
     session=requests.Session();session.mount('https://www.tpex.org.tw',TpexCertificateAdapter())
     for day in DAYS:
-        p=request_json(session, 'POST', TPEX_DAILY_MARKET_VALUE_URL, data={'date':day.replace('-','/'),'response':'json'})
-        assert p.get('date')==day.replace('-','')
-        save(OUT/f'official/tpex-market-value-{day}.json',p)
-        print(day,p['tables'][0]['fields'],p['tables'][0]['data'][:1],flush=True)
+        with review.checking(f'{day} 櫃買官方市值'):
+            p=request_json(session, 'POST', TPEX_DAILY_MARKET_VALUE_URL, data={'date':day.replace('-','/'),'response':'json'})
+            require(p.get('date')==day.replace('-',''), '資料日期不符')
+            save(OUT/f'official/tpex-market-value-{day}.json',p)
+            table=p['tables'][0];i=table['fields'].index('市值(佰萬元)')
+            total=float((sum(Decimal(r[i].replace(',','')) for r in table['data'])/100).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
+            formal=next(r for r in HISTORY['markets']['tpex'] if r['date']==day)
+            require(total==formal['market_cap'],f'{day} TPEx 官方市值加總不符')
 
 
-def validate_report(result):
+def validate_report(result, *, allowed=frozenset(), review=None):
     require(len(result['days']) == len(DAYS)*2, '官方驗算日數不足')
+    if review is not None:
+        require({(r['date'],r['market']) for r in result['days']} ==
+                {(day,m) for day in DAYS for m in ('twse','tpex')}, '官方驗算日期或市場不完整')
+    def verify(ok, message):
+        if review is None:
+            require(ok, message)
+        elif not ok:
+            review.issues.append(message)
     for row in result['days']:
         label = f"{row['date']} {row['market']}"
         for key in ('missing_local', 'margin_mismatches', 'valid_close_mismatches', 'identity_errors', 'cost_mismatches'):
-            require(not row[key], f'{label} {key} 不通過，詳見 independent-report.json')
-        require(not any(row['universe_diff'].values()), f'{label} 股票集合不一致')
+            verify(not row[key], f'{label} {key} 不通過，詳見 independent-report.json')
+        verify(not any(row['universe_diff'].values()), f'{label} 股票集合不一致')
         for key in ('same_rounded_rate', 'same_balance', 'same_money', 'ratio_arithmetic_correct'):
-            require(row[key], f'{label} {key} 不通過')
+            verify(row[key], f'{label} {key} 不通過')
         if row['market']=='twse':
-            require(row['official_index']==row['published_index'], f'{label} 官方指數不符')
-        # Small officially corroborated administrative adjustments are logged;
-        # a large unexplained share discontinuity requires human investigation.
+            verify(row['official_index']==row['published_index'], f'{label} 官方指數不符')
         for code, prior, yesterday in row['discontinuities']:
             reviewed_adjustment = reviewed('balance_adjustments', {'date':row['date'],'market':row['market'],'code':code,'prior':prior,'yesterday':yesterday})
-            require(reviewed_adjustment or (abs(yesterday-prior)<=10 and abs(yesterday-prior)<=max(10, prior*.01)),
-                    f'{label} {code} 跨日餘額異常，停止而不推定拆股')
+            pair = (row['date'],row['market'],code,prior,yesterday)
+            verify(reviewed_adjustment or abs(yesterday-prior)<=10 or pair in allowed,
+                   f'{label} {code} 跨日餘額 {prior:g}→{yesterday:g} 張未通過')
 
 
 TP_ACTION_FIELDS = ['代號','名稱','停止買賣日期','減資換股率','每股退還股款(元)','減資原因',
@@ -260,23 +277,29 @@ def verify_absent_event(record):
         verify_absent_ids((r['stock_id'] for r in replay),code,expected['portfolio'])
 
 
-def check_actions():
+def check_actions(review=None):
     session=requests.Session()
     session.mount('https://www.tpex.org.tw', TpexCertificateAdapter())
-    tw=request_json(session,'GET','https://www.twse.com.tw/exchangeReport/TWTAUU',
-        params={'startDate':DAYS[0].replace('-',''),'endDate':DAYS[-1].replace('-',''),'response':'json'})
-    save(OUT/'official/twse-capital-reductions.json',tw)
-    require(tw.get('stat')=='OK' or '沒有符合條件' in tw.get('stat',''), 'TWSE 公司行動回應不明')
-    if tw.get('data'):
-        require(tw.get('fields',[])[:2]==['恢復買賣日期','股票代號'], 'TWSE 公司行動代號欄位改變')
     events=[]
-    for r in tw.get('data',[]):
-        events.append({'market':'twse','row':r})
+    with review.checking('上市減資表') if review else nullcontext():
+        start,end = DAYS[0].replace('-',''),DAYS[-1].replace('-','')
+        tw=request_json(session,'GET','https://www.twse.com.tw/exchangeReport/TWTAUU',
+            params={'startDate':start,'endDate':end,'response':'json'})
+        save(OUT/'official/twse-capital-reductions.json',tw)
+        require(tw.get('stat')=='OK' or '沒有符合條件' in tw.get('stat',''), 'TWSE 公司行動回應不明')
+        if review and tw['stat']=='OK':
+            require(tw.get('strDate')==start and tw.get('endDate')==end and isinstance(tw.get('data'),list),
+                    'TWSE 公司行動期間或表格不符')
+        if tw.get('data'):
+            require(tw.get('fields')==risk.TW_FIELDS and tw['stat']=='OK', 'TWSE 公司行動代號欄位改變')
+        for r in tw.get('data',[]):
+            events.append({'market':'twse','row':r})
     for day in DAYS:
-        tp=request_json(session,'POST','https://www.tpex.org.tw/www/zh-tw/bulletin/decap',
-                        data={'date':day.replace('-','/'),'response':'json'})
-        save(OUT/f'official/tpex-capital-reductions-{day}.json',tp)
-        events.extend(tpex_actions_for_day(tp,day))
+        with review.checking(f'{day} 櫃買減資表') if review else nullcontext():
+            tp=request_json(session,'POST','https://www.tpex.org.tw/www/zh-tw/bulletin/decap',
+                            data={'date':day.replace('-','/'),'response':'json'})
+            save(OUT/f'official/tpex-capital-reductions-{day}.json',tp)
+            events.extend(tpex_actions_for_day(tp,day))
     absence=absent_position_review(SEED,DAYS)
     if absence is not None:
         require(events.count(absence['event'])==1,'已核准的櫃買事件缺失、重複或改變')
@@ -294,11 +317,24 @@ def check_actions():
                 require(len(rows)==1, '已查核公司行動缺少候選持倉')
                 r=rows[0]
                 require(reviewed('portfolios', {'date':day,'market':r['market'],'code':r['stock_id'],'balance':r['MarginPurchaseTodayBalance'],'average_cost':r['average_cost']}), '已查核公司行動的持倉或成本改變，須重新審查')
-    save(OUT/'company-action-review.json',{'events_in_window':events,'verified_absent_position':absence,'unreviewed':unreviewed,'policy':'Exact human-reviewed events only; source checks remain mandatory; no formula changes.'})
-    require(not unreviewed, '本次有減資恢復交易事件，須人工查核；未套用或忽略事件')
+    save(OUT/'company-action-review.json',{'events_in_window':events,'verified_absent_position':absence,'unreviewed':unreviewed,'policy':'Events without manual approval require evidence review in risk-review.json.'})
+    if review is None:
+        require(not unreviewed, '本次有減資恢復交易事件，須人工查核；未套用或忽略事件')
+    return unreviewed
 
 
-def audit(candidate, stock_data):
+def fetch_detail(event):
+    day,_,code = risk.action_key(event)
+    match = re.fullmatch(r'([0-9]{4}) *,([0-9]{8})',event['row'][10])
+    require(match and match[1] == code and match[2] < day.replace('-',''), '減資明細代號或日期無效')
+    with requests.Session() as session:
+        detail=request_json(session,'GET',risk.DETAIL_URL,
+                            params={'STK_NO':code,'FILE_DATE':match[2],'response':'json'})
+    save(OUT/f'official/twse-reduction-{day}-{code}.json',detail)
+    return detail
+
+
+def audit(candidate, stock_data, review):
     global OUT,HISTORY,DAYS,SEED,STOCK_DATA,MONEY,CAP
     OUT=candidate/'official-check';OUT.mkdir(exist_ok=True)
     STOCK_DATA=stock_data; MONEY=candidate/'market-margin-money-history.json';CAP=candidate/'market-cap-history.json'
@@ -310,15 +346,42 @@ def audit(candidate, stock_data):
     SEED=all_days[all_days.index(DAYS[0])-1]
     # The downloads do not depend on the replay. Wait for both before checking.
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        download=pool.submit(fetch)
-        capture()
-        download.result()
-    rebuild=json.loads((OUT/'full-rebuild-check.json').read_text())
-    require(rebuild['same_entire_published_history'], '第二次全量重算與候選不同')
-    require(rebuild['formal_before']==rebuild['formal_after'], '驗算時正式檔案遭改動')
-    fetch_caps();check_actions();check()
-    report=json.loads((OUT/'independent-report.json').read_text())
-    validate_report(report)
+        download=pool.submit(fetch,review)
+        with review.checking('完整重算比對'):
+            capture()
+            rebuild=json.loads((OUT/'full-rebuild-check.json').read_text())
+            require(rebuild['same_entire_published_history'], '第二次全量重算與候選不同')
+            require(rebuild['formal_before']==rebuild['formal_after'], '驗算時正式檔案遭改動')
+        with review.checking('官方資料下載'):
+            download.result()
+    pending = []
+    with review.checking('減資事件及既有核准'):
+        pending = check_actions(review)
+    with review.checking('櫃買市值來源'):
+        fetch_caps(review)
+    report = None
+    with review.checking('官方逐股驗算'):
+        check()
+        report=json.loads((OUT/'independent-report.json').read_text())
+        require(isinstance(report,dict) and report.get('days'), '缺少官方獨立驗算結果')
+    if report is not None:
+        allowed = set()
+        with review.checking('減資與跨日風險'):
+            require(all(risk.action_key(event)[0] >= risk.START for event in pending),
+                    '舊事件不符原核准，須人工重審')
+            if DAYS[0] >= risk.START:
+                allowed = risk.assess_positions(review, OUT, STOCK_DATA, SEED, DAYS, pending, report, fetch_detail)
+            else:
+                require(not pending, '跨政策起始日的減資事件須人工重審')
+        with review.checking('官方資料逐欄比對'):
+            validate_report(report,allowed=allowed,review=review)
+    with review.checking('變動歸因'):
+        verify_movements()
+    save(OUT/'all-official-source-hashes.json',[{'file':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted((OUT/'official').glob('*.json'))])
+    return report
+
+
+def verify_movements():
     movements=[]
     for previous_day,day in zip([SEED]+DAYS,DAYS):
         a=pd.read_json(OUT/f'portfolio-{previous_day}.json',dtype={'stock_id':str}).set_index('stock_id')
@@ -332,11 +395,4 @@ def audit(candidate, stock_data):
             delta=100*(v1/d1-v0/d0)
             require(abs(contributions.sum()-delta)<1e-8,'變動歸因未能重現維持率')
             movements.append({'date':day,'market':market,'value_change_pct':(v1/v0-1)*100,'debt_change_pct':(d1/d0-1)*100,'rate_change_pp':delta,'largest_negative':contributions.nsmallest(5).to_dict(),'largest_positive':contributions.nlargest(5).to_dict()})
-        payload=json.loads((OUT/f'official/tpex-market-value-{day}.json').read_text())
-        table=payload['tables'][0];i=table['fields'].index('市值(佰萬元)')
-        total=float((sum(Decimal(r[i].replace(',','')) for r in table['data'])/100).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
-        formal=next(r for r in HISTORY['markets']['tpex'] if r['date']==day)
-        require(total==formal['market_cap'],f'{day} TPEx 官方市值加總不符')
     save(OUT/'movement-analysis.json',movements)
-    save(OUT/'all-official-source-hashes.json',[{'file':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted((OUT/'official').glob('*.json'))])
-    return report

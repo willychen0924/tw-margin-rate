@@ -24,7 +24,8 @@ sys.path.insert(0,str(ROOT/'src'))
 from tw_margin_rate.paths import discover_stock_data, assert_archive_ready, latest_complete_stock_info
 from tw_margin_rate.publishing import assert_official_origin
 from tw_margin_rate.revisions import install_outputs
-from tw_margin_rate.publication_reviews import revisions_reviewed
+from cap_review import assess_caps
+from risk_review import Review
 from tw_margin_rate.timing import measured
 from tw_margin_rate.trading_calendar import expected_day, load_calendars
 from official_daily_audit import audit, require, request_json
@@ -35,6 +36,8 @@ PUBLIC='https://willychen0924.github.io/tw-margin-rate/'
 OUTPUTS=['data/processed/margin-maintenance-history.json','docs/index.html','index.html',
          'data/cache/market-margin-money-history.json','data/cache/market-cap-history.json',
          'data/reference/market-cap-revisions.json']
+CANDIDATE_FILES = ('history.json','index.html','root-index.html','market-margin-money-history.json',
+                   'market-cap-history.json','market-cap-revisions.json')
 
 def git(*args):
     env=os.environ.copy();env.update(GIT_TERMINAL_PROMPT='0',GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=20')
@@ -153,6 +156,11 @@ def write_report(out,state):
     dump(out/'result.json',state)
     lines=['更新並發布結果',f"狀態：{state['status']}",f"階段：{state['stage']}",f"時間：{state['started_at']}",f"資料日期：{state.get('target','未確認')}",f"版本：{state.get('commit','未提交')}",f"已推送：{state.get('pushed',False)}",'',state.get('message',''),'',f'證據目錄：{out}',f'網站：{PUBLIC}', '玩股網：依使用者 2026-11-07 指示，不作日常查核或發布門檻。', '本流程不呼叫任何 AI 模型。']
     if state.get('candidate'): lines += [f"計算與官方查核證據：{state['candidate']}"]
+    if 'review' in state:
+        review = state['review']
+        lines += [f"資料查核：{review['level']}", f"逐筆明細：{out/'risk-review.json'}"]
+        lines.extend('停止：'+item for item in review['issues'])
+        lines.extend('紀錄：'+item for item in review['notes'])
     lines += [f"已執行：{state['elapsed_seconds']:.1f} 秒", '階段計時：']
     lines += [f"  {row['stage']}：{row['seconds']:.1f} 秒" for row in timer['completed']]
     lines += [f"  {timer['stage']}：{now-timer['stage_started']:.1f} 秒", f"詳細步驟計時：{out / 'timings.jsonl'}"]
@@ -197,7 +205,19 @@ def execute(out,state,verify_only=False):
     print('正在完整重算，正式檔案尚未更動…',flush=True)
     config=json.loads((ROOT/'config/project.json').read_text())
     args=argparse.Namespace(end=target,stock_data=stock,warmup_start='2001-01-05',display_start='2017-07-03',twse_market_cap_start=config['market_cap_starts']['twse'],tpex_market_cap_start=config['market_cap_starts']['tpex'],no_finmind_fetch=True,refresh_reference=False,allow_history_rewrite=False,publish=False,candidate_only=True)
-    candidate=updater.main(args);state['candidate']=str(candidate)
+    try:
+        candidate=updater.main(args)
+    except subprocess.CalledProcessError as exc:
+        # Do not echo arbitrary command arguments (which may include credentials).
+        steps = {'fetch_margin_money_history.py':'融資金額下載','fetch_market_cap_history.py':'市值下載',
+                 'build_margin_maintenance_history.py':'逐股全量重算',
+                 'update_margin_maintenance_chart_data.py':'網站資料產生',
+                 'validate_margin_outputs.py':'歷史與網站資料比對','-m':'自動測試'}
+        step = steps.get(exc.cmd[1], '候選資料準備') if isinstance(exc.cmd,list) and len(exc.cmd)>1 else '候選資料準備'
+        raise RuntimeError(f'{step}未通過，請查看報告中的 execution.log。未安裝或推送。') from None
+    state['candidate']=str(candidate)
+    pairs=list(zip([candidate/n for n in CANDIDATE_FILES],[ROOT/p for p in OUTPUTS],strict=True))
+    candidate_hashes = {p:digest(p) for p,_ in pairs}
     payload=json.loads((candidate/'history.json').read_text())
     state['latest']={market:rows[-1] for market,rows in payload['markets'].items()}
     require(payload['metadata']['end']==target,'計算未到最新完整交易日')
@@ -208,19 +228,33 @@ def execute(out,state,verify_only=False):
         day+=timedelta(days=1)
     for market in ('twse','tpex'):
         require([r['date'] for r in payload['markets'][market] if r['date']>prior]==expected,'新增期間缺少應有交易日；不可跨過缺漏日發布')
-    old_ledger=json.loads((ROOT/'data/reference/market-cap-revisions.json').read_text())
-    new_ledger=json.loads((candidate/'market-cap-revisions.json').read_text())
-    require(revisions_reviewed(old_ledger['changes'],new_ledger['changes']),'出現新的歷史市值修訂，已保存候選，須先查證')
+    review = Review()
+    def fetch_shares(day):
+        with requests.Session() as session:
+            data=request_json(session,'GET','https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS',
+                              params={'date':day.replace('-',''),'selectType':'ALLBUT0999','response':'json'})
+        dump(out/f'twse-shares-{day}.json',data)
+        return data
+    with review.checking('歷史市值修訂'):
+        old_ledger=json.loads((ROOT/'data/reference/market-cap-revisions.json').read_text())
+        new_ledger=json.loads((candidate/'market-cap-revisions.json').read_text())
+        assess_caps(review,candidate,stock,old_ledger['changes'],new_ledger['changes'],fetch_shares)
     state['stage']='官方獨立驗算與公司行動';write_report(out,state)
     print('核對官方逐股資料、獨立成本、公司行動與變動來源…',flush=True)
-    audit(candidate,stock)
-    subprocess.run([node,'--test','tests/chart_logic.test.cjs'],cwd=ROOT,check=True,timeout=120)
+    with review.checking('官方來源及第二次全量重算'):
+        audit(candidate,stock,review)
+    with review.checking('圖表測試'):
+        subprocess.run([node,'--test','tests/chart_logic.test.cjs'],cwd=ROOT,check=True,timeout=120)
     state['stage']='本機網站驗收';write_report(out,state)
     print('測試桌面、手機、圖線記憶與提示框…',flush=True)
-    with preview(candidate) as url: verify(url,payload,out/'local-browser')
-    require(source_before==input_signature(stock),'計算期間原始資料變動；請同步完成後重試')
-    require(all(digest(ROOT/p)==h for p,h in protected.items()),'正式檔案於執行中變動，停止')
-    require(git('rev-parse','HEAD')==head,'執行中 Git HEAD 改變')
+    with review.checking('本機桌機與手機網站驗收'):
+        with preview(candidate) as url: verify(url,payload,out/'local-browser')
+    with review.checking('同步與版本'):
+        require(source_before==input_signature(stock),'計算期間原始資料變動；請同步完成後重試')
+        require(all(digest(ROOT/p)==h for p,h in protected.items()),'正式檔案於執行中變動，停止')
+        require(git('rev-parse','HEAD')==head,'執行中 Git HEAD 改變')
+        require(all(digest(p)==h for p,h in candidate_hashes.items()),'驗收期間候選內容變動')
+    review.finish(out,state)
     if verify_only:
         state.update(status='驗證通過（未發布）',message='完整候選、官方獨立驗算及本機瀏覽器通過；未改正式輸出、未提交、未推送。')
         return
@@ -240,7 +274,7 @@ def execute(out,state,verify_only=False):
         return
     state['stage']='安裝、提交及推送';write_report(out,state)
     print('所有發布前檢查通過，正在提交與推送…',flush=True)
-    pairs=list(zip([candidate/n for n in ('history.json','index.html','root-index.html','market-margin-money-history.json','market-cap-history.json','market-cap-revisions.json')],[ROOT/p for p in OUTPUTS]))
+    require(all(digest(p)==h for p,h in candidate_hashes.items()),'安裝前候選內容變動')
     install_outputs(pairs,candidate/'install-backup')
     # Only the explicit output allowlist is ever staged. Source/user files are not included.
     git('add','--',*OUTPUTS)
@@ -253,6 +287,8 @@ def execute(out,state,verify_only=False):
     state['stage']='等待部署及公開驗收';write_report(out,state)
     verify_public(sha,ROOT/'docs/index.html',payload,out,state=state)
     state.update(status='發布成功',message='官方驗算、歷史、測試、本機與公開瀏覽器全部通過。')
+    if review.notes:
+        state['message']='已確認上線。已核對的差異詳見報告，未改模型與歷史。'
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--verify-only',action='store_true');args=parser.parse_args()
