@@ -35,9 +35,9 @@ import requests
 PUBLIC='https://willychen0924.github.io/tw-margin-rate/'
 OUTPUTS=['data/processed/margin-maintenance-history.json','docs/index.html','index.html',
          'data/cache/market-margin-money-history.json','data/cache/market-cap-history.json',
-         'data/reference/market-cap-revisions.json']
+         'data/reference/market-cap-revisions.json','data/reference/monthly-valuations.csv']
 CANDIDATE_FILES = ('history.json','index.html','root-index.html','market-margin-money-history.json',
-                   'market-cap-history.json','market-cap-revisions.json')
+                   'market-cap-history.json','market-cap-revisions.json','monthly-valuations.csv')
 
 def git(*args):
     env=os.environ.copy();env.update(GIT_TERMINAL_PROMPT='0',GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=20')
@@ -156,6 +156,13 @@ def write_report(out,state):
     dump(out/'result.json',state)
     lines=['更新並發布結果',f"狀態：{state['status']}",f"階段：{state['stage']}",f"時間：{state['started_at']}",f"資料日期：{state.get('target','未確認')}",f"版本：{state.get('commit','未提交')}",f"已推送：{state.get('pushed',False)}",'',state.get('message',''),'',f'證據目錄：{out}',f'網站：{PUBLIC}', '玩股網：依使用者 2026-11-07 指示，不作日常查核或發布門檻。', '本流程不呼叫任何 AI 模型。']
     if state.get('candidate'): lines += [f"計算與官方查核證據：{state['candidate']}"]
+    if 'monthly' in state:
+        row=state['monthly']['last']
+        lines += [f"月底估值 {row['d']}（本益比／席勒本益比）"]
+        for m,label in [('twse','上市'),('tpex','櫃買')]:
+            lines += [f"{label} {row[m][0]:.2f} 倍／{row[m][1]:.2f} 倍"]
+        if state['monthly']['pending']:
+            lines += [state['monthly']['pending']]
     if 'review' in state:
         review = state['review']
         lines += [f"資料查核：{review['level']}", f"逐筆明細：{out/'risk-review.json'}"]
@@ -216,6 +223,8 @@ def execute(out,state,verify_only=False):
         step = steps.get(exc.cmd[1], '候選資料準備') if isinstance(exc.cmd,list) and len(exc.cmd)>1 else '候選資料準備'
         raise RuntimeError(f'{step}未通過，請查看報告中的 execution.log。未安裝或推送。') from None
     state['candidate']=str(candidate)
+    if (candidate/'monthly-status.json').is_file():
+        state['monthly']=json.loads((candidate/'monthly-status.json').read_text(encoding='utf-8'))
     pairs=list(zip([candidate/n for n in CANDIDATE_FILES],[ROOT/p for p in OUTPUTS],strict=True))
     candidate_hashes = {p:digest(p) for p,_ in pairs}
     payload=json.loads((candidate/'history.json').read_text())
@@ -248,13 +257,14 @@ def execute(out,state,verify_only=False):
     state['stage']='本機網站驗收';write_report(out,state)
     print('測試桌面、手機、圖線記憶與提示框…',flush=True)
     with review.checking('本機桌機與手機網站驗收'):
-        with preview(candidate) as url: verify(url,payload,out/'local-browser')
+        with preview(candidate) as url: verify(url,payload,out/'local-browser',monthly_path=candidate/'monthly-valuations.csv')
     with review.checking('同步與版本'):
         require(source_before==input_signature(stock),'計算期間原始資料變動；請同步完成後重試')
         require(all(digest(ROOT/p)==h for p,h in protected.items()),'正式檔案於執行中變動，停止')
         require(git('rev-parse','HEAD')==head,'執行中 Git HEAD 改變')
         require(all(digest(p)==h for p,h in candidate_hashes.items()),'驗收期間候選內容變動')
     review.finish(out,state)
+    state['verified_outputs'] = {p.name: h for p, h in candidate_hashes.items()}
     if verify_only:
         state.update(status='驗證通過（未發布）',message='完整候選、官方獨立驗算及本機瀏覽器通過；未改正式輸出、未提交、未推送。')
         return

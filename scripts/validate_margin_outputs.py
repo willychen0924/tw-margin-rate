@@ -12,6 +12,8 @@ import sys
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
+from monthly_valuations import for_history
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
@@ -162,6 +164,21 @@ def format_delta(value: int | float, unit: str) -> str:
 
 def validate_html(payload: dict[str, object], path: Path) -> None:
     source = path.read_text(encoding="utf-8")
+    monthly = for_history(payload)
+    arrays = re.findall(r"  const monthly = (\[.*?\]);", html.unescape(source))
+    if len(arrays) != 1 or json.loads(arrays[0]) != monthly:
+        raise AssertionError("HTML 月估值與來源不一致")
+    for role, values in (
+        ("month-date", [monthly[-1]["d"].replace("-", "/")] * 2),
+        ("month-index", [
+            format_index(m, next(row["index"] for row in reversed(payload["markets"][m])
+                                 if row["date"] == monthly[-1]["d"])) for m in ("twse", "tpex")
+        ]),
+        ("pe-value", [f"{monthly[-1][m][0]:.2f}倍" for m in ("twse", "tpex")]),
+        ("cape-value", [f"{monthly[-1][m][1]:.2f}倍" for m in ("twse", "tpex")]),
+    ):
+        if re.findall(rf'<strong data-role="{role}">([^<]*)</strong>', html.unescape(source)) != values:
+            raise AssertionError(f"估值圖例不符 {role}")
     match = re.search(r"  const data = (\[.*?\]);\n  const NS =", source, re.DOTALL)
     if not match:
         raise AssertionError("HTML 找不到嵌入歷史資料")

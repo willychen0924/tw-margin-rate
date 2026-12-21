@@ -12,6 +12,8 @@ import tempfile
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
+from monthly_valuations import for_history
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
@@ -150,6 +152,24 @@ def render_website(payload: dict) -> str:
     )
 
     source = website_template()
+    monthly = for_history(payload)
+    if source.count("const monthly = [];") != 1:
+        raise ValueError("找不到唯一的估值模板")
+    encoded = html.escape(json.dumps(monthly, separators=(",", ":")), quote=True)
+    source = source.replace("const monthly = [];", f"const monthly = {encoded};")
+    for role, readings in (
+        ("month-date", [monthly[-1]["d"].replace("-", "/")] * 2),
+        ("month-index", [
+            format_index(m, next(row["index"] for row in reversed(payload["markets"][m])
+                                 if row["date"] == monthly[-1]["d"])) for m in ("twse", "tpex")
+        ]),
+        ("pe-value", [f"{monthly[-1][m][0]:.2f}倍" for m in ("twse", "tpex")]),
+        ("cape-value", [f"{monthly[-1][m][1]:.2f}倍" for m in ("twse", "tpex")]),
+    ):
+        source = replace_exactly_twice(
+            rf"(&lt;strong data-role=&quot;{role}&quot;&gt;)([^&]*?)(&lt;/strong&gt;)",
+            readings, source,
+        )
     source, count = re.subn(
         r"(  const data = )\[.*?\](;\n  const NS =)",
         lambda match: f"{match.group(1)}{embedded}{match.group(2)}",

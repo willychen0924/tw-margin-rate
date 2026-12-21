@@ -1,6 +1,7 @@
 """Deterministic browser acceptance; no model, user profile or external assets."""
 import json
 from pathlib import Path
+from monthly_valuations import for_history
 from playwright.sync_api import sync_playwright, expect
 
 # Match the live legends in web/chart.js, independently of the rendered DOM.
@@ -12,9 +13,10 @@ LEGEND_VALUES_JS = """(r) => [
     r.margin_market_cap_ratio.toLocaleString("zh-TW", {minimumFractionDigits:2, maximumFractionDigits:2}) + "%"
 ]"""
 
-def verify(url, history, output):
+def verify(url, history, output, *, monthly_path=None):
     output.mkdir(parents=True, exist_ok=True)
     latest={m:rows[-1] for m,rows in history['markets'].items()}
+    months=for_history(history, monthly_path)
     errors=[]
     with sync_playwright() as pw:
         browser=pw.chromium.launch()
@@ -32,7 +34,12 @@ def verify(url, history, output):
             values=page.evaluate(LEGEND_VALUES_JS,dict(row,market=market))
             for role,value in zip(('maint-value','index-value','balance-value','ratio-value'),values):
                 expect(chart.locator(f'[data-role="{role}"]')).to_have_text(value)
-            for series in ('maint','index','balance','ratio'):
+            expect(chart.locator('[data-role="month-date"]')).to_have_text(months[-1]['d'].replace('-','/'))
+            close=next(day for day in history['markets'][market] if day['date']==months[-1]['d'])
+            expect(chart.locator('[data-role="month-index"]')).to_have_text(page.evaluate(LEGEND_VALUES_JS,dict(close,market=market))[1])
+            for role,value in zip(('pe-value','cape-value'),months[-1][market],strict=True):
+                expect(chart.locator(f'[data-role="{role}"]')).to_have_text(f'{value:.2f}倍')
+            for series in ('maint','index','balance','ratio','pe','cape'):
                 path=chart.locator(f'[data-role="{series}-path"]')
                 assert len(path.get_attribute('d') or '')>10, f'{market} {series} empty path'
             assert chart.locator('[data-role="alert-line"]').get_attribute('y1')
@@ -50,7 +57,7 @@ def verify(url, history, output):
                         assert button.bounding_box()['height']>=31.5,'legend touch height'
         page.set_viewport_size({'width':1280,'height':900})
         buttons=frame.locator('[data-series]')
-        assert buttons.count()==8
+        assert buttons.count()==12
         for button in buttons.all(): button.click()
         page.wait_for_function("()=>{const s=JSON.parse(localStorage.getItem('tw-margin-rate:series-visibility:v1'));return s&&Object.values(s).flatMap(Object.values).every(v=>v===false)}")
         page.reload()
@@ -67,11 +74,22 @@ def verify(url, history, output):
             assert len(dates)==2 and dates[0]==dates[1], 'cross-chart date mismatch'
             page.screenshot(path=str(output/f'tooltip-{market}.png'))
             page.mouse.move(0,0)
+            month_hit=frame.locator(f'[data-chart="{market}"] [data-role="month-hit"]')
+            month_hit.hover()
+            cursor=frame.locator('[data-role="date"]').first.text_content().replace('/','-')
+            point=next(p for p in reversed(months) if p['d']<=cursor)
+            assert frame.locator('[data-role="month-date"]').all_text_contents()==[point['d'].replace('-','/')]*2
+            tooltip=frame.locator('[data-role="tooltip"][aria-hidden="false"]')
+            for value in point[market]:
+                expect(tooltip).to_contain_text(f'{value:.2f}倍')
+            page.mouse.move(0,0)
         for period in ('all','3m','6m','ytd','1y','2y','3y','5y'):
             frame.locator(f'[data-range="{period}"]').click()
             expect(frame.locator(f'[data-range="{period}"]')).to_have_attribute('aria-pressed','true')
             for market in latest:
-                assert len(frame.locator(f'[data-chart="{market}"] [data-role="maint-path"]').get_attribute('d') or '')>10
+                for name in ('maint','pe','cape'):
+                    path=frame.locator(f'[data-chart="{market}"] [data-role="{name}-path"]').get_attribute('d') or ''
+                    assert len(path)>10 and 'NaN' not in path
         page.set_viewport_size({'width':390,'height':900})
         frame.locator('[data-range="1y"]').click()
         hit=frame.locator('[data-chart="tpex"] [data-role="hit"]')
@@ -91,7 +109,7 @@ def verify(url, history, output):
         assert not errors, f'JavaScript errors: {errors}'
         browser.close()
     result={'url':url,'date':latest['twse']['date'],'widths':[1280,768,390,360,320],
-            'eight_toggle_reload_memory':True,'all_period_buttons':True,'synchronized_hover':True,'synthetic_touch_longpress_drag':True,'errors':errors,
+            'twelve_toggle_reload_memory':True,'month_end_hover':True,'all_period_buttons':True,'synchronized_hover':True,'synthetic_touch_longpress_drag':True,'errors':errors,
             'scope':'DOM/geometry/interaction checks and screenshots; not human visual judgment or physical touch testing'}
     (output/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
     return result

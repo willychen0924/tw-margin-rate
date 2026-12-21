@@ -18,6 +18,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from fetch_monthly_valuations import stage_months
 from tw_margin_rate.finmind import load_dotenv
 from tw_margin_rate.paths import assert_archive_ready, discover_stock_data, local_env_path
 from tw_margin_rate.revisions import retain_published_market_caps, json_bytes, install_outputs
@@ -151,6 +152,11 @@ def main(args=None):
             if not has_token and not args.no_finmind_fetch:
                 print("未設定 FINMIND_TOKEN；只使用 iCloud 與專案補充資料。")
         run(command)
+        monthly = PROJECT_ROOT / "data/reference/monthly-valuations.csv"
+        staged_monthly = temp_root / monthly.name
+        protected[monthly] = hashlib.sha256(monthly.read_bytes()).hexdigest()
+        stage_months(json.loads(candidate_history.read_text(encoding="utf-8")), monthly, staged_monthly)
+        render_env = dict(os.environ, TW_MARGIN_MONTHLY_PATH=str(staged_monthly))
         # 2026-11-07: user explicitly removed WantGoo from daily publication gates.
         run(
             [
@@ -160,7 +166,7 @@ def main(args=None):
                 str(candidate_history),
                 "--html",
                 str(candidate_html),
-            ]
+            ], env=render_env,
         )
         shutil.copy2(candidate_html, candidate_root_html)
         validate = [
@@ -182,7 +188,7 @@ def main(args=None):
             )
         if args.end == "2026-07-30":
             validate.append("--expect-baseline")
-        run(validate)
+        run(validate, env=render_env)
         run(
             [
                 sys.executable,
@@ -191,9 +197,9 @@ def main(args=None):
                 str(candidate_history),
                 "--html",
                 str(candidate_root_html),
-            ]
+            ], env=render_env,
         )
-        test_env = os.environ.copy()
+        test_env = render_env.copy()
         test_env.update(
             {
                 "TW_MARGIN_HISTORY_PATH": str(candidate_history),
@@ -209,7 +215,7 @@ def main(args=None):
             raise RuntimeError("更新期間正式檔案被其他程序或同步修改，停止安裝")
         if getattr(args, "candidate_only", False):
             return temp_root
-        install_outputs([(candidate_history, history), (candidate_html, html),
+        install_outputs([(candidate_history, history), (candidate_html, html), (staged_monthly, monthly),
                          (candidate_root_html, root_html), (staged_money, money), (staged_cap, cap),
                          (staged_audit, PROJECT_ROOT / "data/reference/market-cap-revisions.json")],
                         temp_root / "install-backup")

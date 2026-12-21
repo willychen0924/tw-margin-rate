@@ -46,3 +46,58 @@ test('YTD does not include the preceding year', () => {
   const api = helpers('ytd');
   assert.ok(api.subset().every(row => row.d.slice(0, 4) === dates.at(-1).d.slice(0, 4)));
 });
+test('month-end steps use no later month and retain the prior month outside the viewport', () => {
+  const map = vm.runInNewContext(dateHelpers + '\nmonthsForDays');
+  const months = ['2026-10-30', '2026-11-30'].map(d => ({d}));
+  const days = ['2026-10-29', '2026-10-30', '2026-11-27', '2026-11-30', '2026-12-21'].map(d => ({d}));
+  assert.deepEqual(Array.from(map(days, months)), [null, months[0], months[0], months[1], months[1]]);
+  assert.deepEqual(Array.from(map(days.slice(2), months)), [months[0], months[1], months[1]]);
+  assert.deepEqual(Array.from(map(days, [])), days.map(() => null));
+});
+test('valuation chart uses month-end steps on the daily grid at wide and narrow widths', () => {
+  for (const narrow of [false, true]) {
+    const bounds = narrow ? {left:64, right:672} : {left:39, right:712};
+    const monthly = [
+      {d:'2026-10-30',twse:[24.92,42],tpex:[21,35]},
+      {d:'2026-11-30',twse:[20.03,39.76],tpex:[18.06,35.46]},
+    ];
+    const days = ['2026-10-29','2026-10-30','2026-11-27','2026-11-30','2026-12-21'].map(d=>({d}));
+    function shape() {
+      return {style:{setProperty(){},getPropertyValue(){}}, setAttribute(k,v){this[k]=v;},
+              replaceChildren(){},appendChild(){}};
+    }
+    const ctx = vm.createContext({monthly,bounds,isNarrow:()=>narrow,range:'all',
+      valuationSeries:['pe','cape'],node:shape, closeByDay:new Map(days.map(row=>[row.d,{ti:123,oi:342}])),
+      fmtIndex:(m,v)=>String(v)});
+    const api = vm.runInContext(dateHelpers +
+      source.slice(source.indexOf('  const xFor ='),source.indexOf('  const yFor =')) +
+      source.slice(source.indexOf('  const fmtMultiple ='),source.indexOf('  function updateDetail')) +
+      '\n({drawValuations,inspectValuations,xFor})',ctx);
+    for (const market of ['twse','tpex']) {
+      const c = {market,config:{index:market==='twse'?'ti':'oi'},seriesVisibility:{pe:true,cape:true}};
+      for (const key of ['monthSvg','svg','monthGrid','monthHit','monthCrosshair','monthDate','monthIndex',
+                         'pePath','capePath','peDot','capeDot','peValue','capeValue']) c[key]=shape();
+      api.drawValuations(c,days);
+      for (const path of [c.pePath.d,c.capePath.d]) {
+        assert.ok(path.startsWith('M'+api.xFor(1,5).toFixed(2)+','));
+        assert.ok(path.includes('H'+api.xFor(3,5).toFixed(2)+'V'));
+        assert.ok(path.endsWith('H'+bounds.right));
+        assert.doesNotMatch(path,/NaN|Infinity|L/);
+      }
+      api.inspectValuations(c,0,bounds.left,true);
+      assert.equal(c.peValue.textContent,'—');
+      api.inspectValuations(c,2,api.xFor(2,5),true);
+      assert.equal(c.monthDate.textContent,'2026/10/30');
+      api.inspectValuations(c,4,bounds.right,false);
+      assert.equal(c.monthDate.textContent,'2026/11/30');
+      assert.equal(c.capeValue.textContent,market==='twse'?'39.76倍':'35.46倍');
+      c.seriesVisibility.pe=false;
+      api.drawValuations(c,days);
+      assert.equal(c.pePath.style.display,'none');
+      assert.equal(c.capePath.style.display,'');
+      c.seriesVisibility.cape=false;
+      api.drawValuations(c,days);
+      assert.equal(c.monthSvg.style.display,'none');
+    }
+  }
+});

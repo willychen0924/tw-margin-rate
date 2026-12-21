@@ -2,6 +2,9 @@
   const root = document.getElementById('margin-maintenance-history');
   const data = [];
   const NS = 'http://www.w3.org/2000/svg';
+  const monthly = [];
+  const closeByDay = new Map(data.map(row => [row.d, row]));
+  const valuationSeries = ['pe', 'cape'];
   const bounds = { left: 64, right: 672, top: 18, bottom: 246 };
   let chartHeight = 300;
   let range = '1y';
@@ -32,6 +35,18 @@
       ratioDot: query('ratio-dot'),
       crosshair: query('crosshair'),
       hit: query('hit'),
+      monthSvg: query('month-svg'),
+      monthHit: query('month-hit'),
+      monthGrid: query('month-grid'),
+      monthCrosshair: query('month-crosshair'),
+      monthDate: query('month-date'),
+      monthIndex: query('month-index'),
+      pePath: query('pe-path'),
+      capePath: query('cape-path'),
+      peDot: query('pe-dot'),
+      capeDot: query('cape-dot'),
+      peValue: query('pe-value'),
+      capeValue: query('cape-value'),
       plot: query('plot'),
       tooltip: query('tooltip'),
       dateValue: query('date'),
@@ -40,7 +55,7 @@
       balanceValue: query('balance-value'),
       ratioValue: query('ratio-value'),
       desc: section.querySelector('desc'),
-      seriesVisibility: { maint: true, index: true, balance: true, ratio: true },
+      seriesVisibility: { maint: true, index: true, balance: true, ratio: true, pe: true, cape: true },
       shown: null,
     };
   });
@@ -141,6 +156,14 @@
       cutoff.setFullYear(cutoff.getFullYear() - Number(range[0]));
     }
     return data.filter(row => parseDate(row.d) >= cutoff);
+  };
+  // Also check month-ends before the visible range. A month becomes visible at its close.
+  const monthsForDays = (days, months) => {
+    let cursor = -1;
+    return days.map(day => {
+      while (cursor + 1 < months.length && months[cursor + 1].d <= day.d) cursor++;
+      return cursor < 0 ? null : months[cursor];
+    });
   };
   const niceBounds = (values, step, floorValue) => {
     const lo = Math.min(...values, floorValue);
@@ -247,6 +270,73 @@
     chart.alertLabel.setAttribute('x', bounds.left + 5); chart.alertLabel.setAttribute('y', alertY - 6);
   }
 
+  const fmtMultiple = value => Number.isFinite(value) ? `${value.toFixed(2)}倍` : '—';
+  function drawValuations(chart, rows) {
+    const narrow = isNarrow();
+    const top = narrow ? 26 : 16, bottom = narrow ? 184 : 98;
+    const series = monthsForDays(rows, monthly);
+    const values = series.flatMap(point => point ? point[chart.market] : []);
+    const low = values.length ? Math.max(0, Math.floor((Math.min(...values) - 1) / 5) * 5) : 0;
+    const high = values.length ? Math.ceil((Math.max(...values) + 1) / 5) * 5 : 10;
+    const mid = Math.round((high + low) / 2);
+    const y = value => bottom - (value - low) * (bottom - top) / (high - low);
+    chart.month = { series, y, top, bottom };
+    chart.monthSvg.style.display = valuationSeries.some(name => chart.seriesVisibility[name]) ? '' : 'none';
+    chart.monthSvg.setAttribute('viewBox', `0 0 760 ${top + bottom}`);
+    chart.monthSvg.style.setProperty('--mmc-axis-font', chart.svg.style.getPropertyValue('--mmc-axis-font'));
+    chart.monthHit.setAttribute('x', bounds.left);
+    chart.monthHit.setAttribute('y', top);
+    chart.monthHit.setAttribute('width', bounds.right - bounds.left);
+    chart.monthHit.setAttribute('height', bottom - top);
+    chart.monthGrid.replaceChildren();
+    for (const level of [low, mid, high]) {
+      chart.monthGrid.appendChild(node('line', {
+        x1: bounds.left, x2: bounds.right, y1: y(level), y2: y(level), class: 'mmc-grid-line',
+      }));
+      chart.monthGrid.appendChild(node('text', {
+        x: bounds.left - 8, y: y(level), 'text-anchor': 'end',
+        'dominant-baseline': 'central', class: 'mmc-axis-label',
+      }, String(level)));
+    }
+    for (const tick of axisTicks(rows)) {
+      const x = xFor(tick.idx, rows.length);
+      chart.monthGrid.appendChild(node('line', { x1: x, x2: x, y1: top, y2: bottom, class: 'mmc-year-line' }));
+    }
+    valuationSeries.forEach((name, k) => {
+      const path = chart[`${name}Path`];
+      let d = '';
+      series.forEach((point, i) => {
+        if (!point || point === series[i - 1]) return;
+        const x = xFor(i, rows.length).toFixed(2);
+        const level = y(point[chart.market][k]).toFixed(2);
+        d += d ? `H${x}V${level}` : `M${x},${level}`;
+      });
+      path.setAttribute('d', d ? d + 'H' + xFor(rows.length - 1, rows.length) : '');
+      path.style.display = chart.seriesVisibility[name] ? '' : 'none';
+    });
+  }
+
+  function inspectValuations(chart, idx, x, selected) {
+    const { series, y, top, bottom } = chart.month;
+    const point = series[idx];
+    chart.monthDate.textContent = point ? point.d.replaceAll('-', '/') : '—';
+    chart.monthIndex.textContent = point ? fmtIndex(chart.market, closeByDay.get(point.d)[chart.config.index]) : '—';
+    chart.monthCrosshair.setAttribute('x1', x);
+    chart.monthCrosshair.setAttribute('x2', x);
+    chart.monthCrosshair.setAttribute('y1', top);
+    chart.monthCrosshair.setAttribute('y2', bottom);
+    chart.monthCrosshair.style.opacity = selected ? 1 : 0;
+    valuationSeries.forEach((name, k) => {
+      const value = point?.[chart.market][k];
+      chart[`${name}Value`].textContent = fmtMultiple(value);
+      const dot = chart[`${name}Dot`];
+      dot.style.display = chart.seriesVisibility[name] && point ? '' : 'none';
+      if (!point) return;
+      dot.setAttribute('cx', x);
+      dot.setAttribute('cy', y(value));
+    });
+  }
+
   function updateDetail(chart, row) {
     chart.dateValue.textContent = row.d.replaceAll('-', '/');
     chart.maintValue.textContent = `${fmtMaintenance(row[chart.config.maint])}%`;
@@ -304,6 +394,7 @@
       chart.ratioPath.setAttribute('d', nullablePathFor(ratio, ratioDomain));
     }
     chart.shown = target;
+    drawValuations(chart, rows);
     const last = rows.at(-1);
     const lx = xFor(rows.length - 1, rows.length);
     chart.maintDot.setAttribute('cx', lx); chart.maintDot.setAttribute('cy', yFor(last[keys.maint], maintDomain));
@@ -343,6 +434,7 @@
       dot.setAttribute('cx', x);
       dot.setAttribute('cy', yFor(name === 'index' ? indexFor(value) : value, chart.shown[`${name}Domain`]));
     }
+    inspectValuations(chart, idx, x, selected);
     updateDetail(chart, row);
     chart.tooltip.style.visibility = 'hidden';
     chart.tooltip.setAttribute('aria-hidden', 'true');
@@ -357,7 +449,7 @@
   }
 
   const preferencesMessageType = 'tw-margin-rate:series-visibility';
-  const seriesNames = ['maint', 'index', 'balance', 'ratio'];
+  const seriesNames = ['maint', 'index', 'balance', 'ratio', ...valuationSeries];
   const currentSeriesPreferences = () => Object.fromEntries(charts.map(chart => [
     chart.market,
     Object.fromEntries(seriesNames.map(series => [series, chart.seriesVisibility[series]])),
@@ -407,7 +499,7 @@
       resetInspection();
       saveSeriesPreferences();
     }));
-    const showInteraction = clientX => {
+    const showInteraction = (clientX, monthlyPlot = false) => {
       if (!chart.shown) return;
       const rect = chart.svg.getBoundingClientRect();
       const px = (clientX - rect.left) / rect.width * 760;
@@ -415,22 +507,41 @@
       const row = chart.shown.rows[idx], keys = chart.config, x = xFor(idx, chart.shown.rows.length);
       inspectRow(row);
       const tooltipRows = [`<strong>${displayDate(row.d)}</strong>`];
-      if (chart.seriesVisibility.maint) tooltipRows.push(`${keys.maintLabel}：${fmtMaintenance(row[keys.maint])}%`);
-      if (chart.seriesVisibility.index) tooltipRows.push(`${keys.indexLabel}：${fmtIndex(chart.market, row[keys.index])}`);
-      if (chart.seriesVisibility.balance) tooltipRows.push(`融資餘額：${fmtBalance(row[keys.balance])}億`);
-      if (chart.seriesVisibility.ratio && Number.isFinite(row[keys.ratio])) tooltipRows.push(`融資市值比：${fmtRatio(row[keys.ratio])}%`);
+      const point = chart.month.series[idx];
+      if (monthlyPlot) {
+        if (point) {
+          const close = closeByDay.get(point.d);
+          tooltipRows[0] = `<strong>${displayDate(point.d)} 月底</strong>`;
+          tooltipRows.push(`${keys.indexLabel}：${fmtIndex(chart.market, close[keys.index])}`);
+          if (chart.seriesVisibility.pe) tooltipRows.push(`本益比：${fmtMultiple(point[chart.market][0])}`);
+          if (chart.seriesVisibility.cape) tooltipRows.push(`席勒本益比：${fmtMultiple(point[chart.market][1])}`);
+        } else {
+          tooltipRows.push('尚無月底估值');
+        }
+      } else {
+        if (chart.seriesVisibility.maint) tooltipRows.push(`${keys.maintLabel}：${fmtMaintenance(row[keys.maint])}%`);
+        if (chart.seriesVisibility.index) tooltipRows.push(`${keys.indexLabel}：${fmtIndex(chart.market, row[keys.index])}`);
+        if (chart.seriesVisibility.balance) tooltipRows.push(`融資餘額：${fmtBalance(row[keys.balance])}億`);
+        if (chart.seriesVisibility.ratio && Number.isFinite(row[keys.ratio])) tooltipRows.push(`融資市值比：${fmtRatio(row[keys.ratio])}%`);
+      }
       chart.tooltip.innerHTML = tooltipRows.join('<br>');
       chart.tooltip.setAttribute('aria-hidden', 'false'); chart.tooltip.style.visibility = 'visible';
-      const plotRect = chart.plot.getBoundingClientRect();
+      const plotRect = (monthlyPlot ? chart.monthSvg : chart.plot).getBoundingClientRect();
       const box = chart.tooltip.getBoundingClientRect();
       const screenX = x / 760 * plotRect.width;
       const viewportPadding = 8;
       const desiredLeft = plotRect.left + screenX - box.width / 2;
       const tooltipLift = isNarrow() ? 16 : 12;
       const desiredTop = plotRect.top + bounds.bottom / chartHeight * plotRect.height - tooltipLift;
+      const tooltipTop = monthlyPlot ? plotRect.top - box.height - 4 : desiredTop;
       chart.tooltip.style.left = `${Math.max(viewportPadding, Math.min(window.innerWidth - box.width - viewportPadding, desiredLeft))}px`;
-      chart.tooltip.style.top = `${Math.max(viewportPadding, Math.min(window.innerHeight - box.height - viewportPadding, desiredTop))}px`;
+      chart.tooltip.style.top = `${Math.max(viewportPadding, Math.min(window.innerHeight - box.height - viewportPadding, tooltipTop))}px`;
     };
+    bindPointer(chart, showInteraction);
+    bindPointer({ hit: chart.monthHit }, clientX => showInteraction(clientX, true));
+  });
+
+  function bindPointer(chart, showInteraction) {
     const resetInteraction = resetInspection;
     let touchTimer = 0;
     let touchPointerId = null;
@@ -495,7 +606,7 @@
     chart.hit.addEventListener('contextmenu', event => {
       if (isNarrow()) event.preventDefault();
     });
-  });
+  }
   updateChartGeometry();
   window.addEventListener('resize', () => {
     updateChartGeometry();

@@ -93,6 +93,22 @@
       </svg>
       <div data-role="tooltip" class="mmc-tooltip" aria-hidden="true"></div>
     </div>
+    <div class="mmc-valuation">
+      <div class="mmc-month-bar">
+        <span class="mmc-month-label">月底估值 <strong data-role="month-date">—</strong>　加權<strong data-role="month-index">—</strong></span>
+        <button type="button" class="mmc-legend-item" data-series="pe" aria-pressed="true" aria-label="切換上市本益比"><i class="mmc-swatch mmc-pe"></i>本益比<strong data-role="pe-value">—</strong></button>
+        <button type="button" class="mmc-legend-item" data-series="cape" aria-pressed="true" aria-label="切換上市席勒本益比，依前十年實質盈餘估算" title="以月底收盤指數及前 120 個月的實質盈餘估算"><i class="mmc-swatch mmc-cape"></i>席勒本益比<strong data-role="cape-value">—</strong></button>
+      </div>
+      <svg class="mmc-chart" data-role="month-svg" viewBox="0 0 760 114" role="img" aria-label="上市月底本益比與席勒本益比，共用上圖日期軸，單位為倍">
+        <g data-role="month-grid"></g>
+        <path data-role="pe-path" class="mmc-line mmc-line-pe"></path>
+        <path data-role="cape-path" class="mmc-line mmc-line-cape"></path>
+        <circle data-role="pe-dot" class="mmc-dot mmc-pe" r="5"></circle>
+        <circle data-role="cape-dot" class="mmc-dot mmc-cape" r="5"></circle>
+        <line data-role="month-crosshair" class="mmc-crosshair"></line>
+        <rect data-role="month-hit" class="mmc-hit"></rect>
+      </svg>
+    </div>
   </section>
 
   <section class="mmc-market-section" data-chart="tpex" aria-labelledby="mmc-tpex-heading">
@@ -125,6 +141,22 @@
         <rect data-role="hit" class="mmc-hit" x="58" y="18" width="644" height="228"></rect>
       </svg>
       <div data-role="tooltip" class="mmc-tooltip" aria-hidden="true"></div>
+    </div>
+    <div class="mmc-valuation">
+      <div class="mmc-month-bar">
+        <span class="mmc-month-label">月底估值 <strong data-role="month-date">—</strong>　櫃買<strong data-role="month-index">—</strong></span>
+        <button type="button" class="mmc-legend-item" data-series="pe" aria-pressed="true" aria-label="切換櫃買本益比"><i class="mmc-swatch mmc-pe"></i>本益比<strong data-role="pe-value">—</strong></button>
+        <button type="button" class="mmc-legend-item" data-series="cape" aria-pressed="true" aria-label="切換櫃買席勒本益比，依前十年實質盈餘估算" title="以月底收盤指數及前 120 個月的實質盈餘估算"><i class="mmc-swatch mmc-cape"></i>席勒本益比<strong data-role="cape-value">—</strong></button>
+      </div>
+      <svg class="mmc-chart" data-role="month-svg" viewBox="0 0 760 114" role="img" aria-label="櫃買月底本益比與席勒本益比，共用上圖日期軸，單位為倍">
+        <g data-role="month-grid"></g>
+        <path data-role="pe-path" class="mmc-line mmc-line-pe"></path>
+        <path data-role="cape-path" class="mmc-line mmc-line-cape"></path>
+        <circle data-role="pe-dot" class="mmc-dot mmc-pe" r="5"></circle>
+        <circle data-role="cape-dot" class="mmc-dot mmc-cape" r="5"></circle>
+        <line data-role="month-crosshair" class="mmc-crosshair"></line>
+        <rect data-role="month-hit" class="mmc-hit"></rect>
+      </svg>
     </div>
   </section>
 
