@@ -46,7 +46,10 @@ jobs:
           PY
       - name: Run full Python and chart regression suites
         run: |
-          python -m unittest discover -s tests
+          # Only the unit tests use this scratch directory. The simulated
+          # blocked-publish test resolves it before invoking its mock archive.
+          mkdir "$RUNNER_TEMP/stock_data"
+          STOCK_DATA_ROOT="$RUNNER_TEMP/stock_data" python -m unittest discover -s tests
           node --test tests/chart_logic.test.cjs
       - name: Check desktop, mobile, hover, toggles and touch on localhost
         run: |
