@@ -28,8 +28,30 @@ def verify(url, history, output, *, monthly_path=None):
         frame=page.frame_locator('iframe')
         expect(frame.locator('[data-range="1y"]')).to_have_attribute('aria-pressed','true')
         expect(frame.locator('.mmc-updated')).to_contain_text(latest['twse']['date'].replace('-','/'))
+        def scales(chart):
+            return chart.evaluate("""e => ({
+              ticks: Array.from(e.querySelectorAll('[data-role="axes"] text'), n => [n.textContent, n.getAttribute('x'), n.getAttribute('y')]),
+              warning: e.querySelector('[data-role="alert-line"]').getAttribute('y1'),
+              visible: getComputedStyle(e.querySelector('[data-role="alert-line"]')).display !== 'none'
+            })""")
+        axes = {}
+        page.screenshot(path=str(output/'default.png'), full_page=True)
         for market,row in latest.items():
             chart=frame.locator(f'[data-chart="{market}"]')
+            assert chart.locator('svg').count()==1
+            assert chart.locator('[data-series]').count()==6
+            assert chart.locator('[data-role="svg"] path[data-role$="-path"]').count()==6
+            axes[market]=scales(chart)
+            assert axes[market]['visible']
+            for name in ('maint','index','balance','ratio'):
+                expect(chart.locator(f'[data-series="{name}"]')).to_have_attribute('aria-pressed','true')
+            for name in ('pe','cape'):
+                button=chart.locator(f'[data-series="{name}"]')
+                expect(button).to_have_attribute('aria-pressed','false')
+                expect(chart.locator(f'[data-role="{name}-path"]')).to_be_hidden()
+                button.click()
+                expect(chart.locator(f'[data-role="{name}-path"]')).to_be_visible()
+                assert scales(chart)==axes[market], 'axis changed when enabling monthly overlay'
             # JS formatting, not Python bankers rounding, matches the actual UI.
             values=page.evaluate(LEGEND_VALUES_JS,dict(row,market=market))
             for role,value in zip(('maint-value','index-value','balance-value','ratio-value'),values):
@@ -55,6 +77,7 @@ def verify(url, history, output, *, monthly_path=None):
                 if width<=390:
                     for button in frame.locator(f'[data-chart="{market}"] [data-series]').all():
                         assert button.bounding_box()['height']>=31.5,'legend touch height'
+                        assert button.evaluate('(e)=>e.scrollWidth <= e.clientWidth + 1'),'legend overflow'
         page.set_viewport_size({'width':1280,'height':900})
         buttons=frame.locator('[data-series]')
         assert buttons.count()==12
@@ -73,9 +96,6 @@ def verify(url, history, output, *, monthly_path=None):
             dates=frame.locator('[data-role="date"]').all_text_contents()
             assert len(dates)==2 and dates[0]==dates[1], 'cross-chart date mismatch'
             page.screenshot(path=str(output/f'tooltip-{market}.png'))
-            page.mouse.move(0,0)
-            month_hit=frame.locator(f'[data-chart="{market}"] [data-role="month-hit"]')
-            month_hit.hover()
             cursor=frame.locator('[data-role="date"]').first.text_content().replace('/','-')
             point=next(p for p in reversed(months) if p['d']<=cursor)
             assert frame.locator('[data-role="month-date"]').all_text_contents()==[point['d'].replace('-','/')]*2
@@ -83,13 +103,42 @@ def verify(url, history, output, *, monthly_path=None):
             for value in point[market]:
                 expect(tooltip).to_contain_text(f'{value:.2f}倍')
             page.mouse.move(0,0)
+        tw = frame.locator('[data-chart="twse"]')
+        ot = frame.locator('[data-chart="tpex"]')
+        for name in ('maint','balance','ratio','pe'):
+            tw.locator(f'[data-series="{name}"]').click()
+            expect(tw.locator(f'[data-role="{name}-path"]')).to_be_hidden()
+            expect(ot.locator(f'[data-role="{name}-path"]')).to_be_visible()
+        expect(tw.locator('[data-role="cape-path"]')).to_be_visible()
+        expect(tw.locator('.mmc-axis-title-maint')).to_have_text('維持率')
+        expect(tw.locator('.mmc-axis-title-index')).to_have_text('指數')
+        assert scales(tw)==axes['twse'], 'axis or 130% guide changed when hiding maintenance'
+        page.reload()
+        expect(tw.locator('[data-series="pe"]')).to_have_attribute('aria-pressed','false')
+        expect(ot.locator('[data-series="pe"]')).to_have_attribute('aria-pressed','true')
+        tw.locator('[data-series="pe"]').click()
+        tw.scroll_into_view_if_needed()
+        page.screenshot(path=str(output/'valuation-index.png'))
+        for name in ('maint','balance','ratio'):
+            tw.locator(f'[data-series="{name}"]').click()
+        expect(tw.locator('.mmc-axis-title-maint')).to_have_text('維持率')
+        assert tw.locator('[data-role="alert-line"]').evaluate("e=>getComputedStyle(e).display!=='none'")
         for period in ('all','3m','6m','ytd','1y','2y','3y','5y'):
             frame.locator(f'[data-range="{period}"]').click()
             expect(frame.locator(f'[data-range="{period}"]')).to_have_attribute('aria-pressed','true')
             for market in latest:
                 for name in ('maint','pe','cape'):
                     path=frame.locator(f'[data-chart="{market}"] [data-role="{name}-path"]').get_attribute('d') or ''
-                    assert len(path)>10 and 'NaN' not in path
+                    assert 'NaN' not in path and 'Infinity' not in path
+                    if name=='maint':
+                        assert len(path)>10
+                    else:
+                        # The year may start before the first official monthly release.
+                        assert not any(cmd in path for cmd in 'HVCSQ')
+                        if period=='all':
+                            assert path.count('L')==len(months)-1
+                        elif period!='ytd':
+                            assert len(path)>10 and path.startswith('M')
         page.set_viewport_size({'width':390,'height':900})
         frame.locator('[data-range="1y"]').click()
         hit=frame.locator('[data-chart="tpex"] [data-role="hit"]')
@@ -109,7 +158,7 @@ def verify(url, history, output, *, monthly_path=None):
         assert not errors, f'JavaScript errors: {errors}'
         browser.close()
     result={'url':url,'date':latest['twse']['date'],'widths':[1280,768,390,360,320],
-            'twelve_toggle_reload_memory':True,'month_end_hover':True,'all_period_buttons':True,'synchronized_hover':True,'synthetic_touch_longpress_drag':True,'errors':errors,
+            'twelve_toggle_reload_memory':True,'month_end_hover':True,'six_series_overlay':True,'fixed_axes_and_warning':True,'all_period_buttons':True,'synchronized_hover':True,'synthetic_touch_longpress_drag':True,'errors':errors,
             'scope':'DOM/geometry/interaction checks and screenshots; not human visual judgment or physical touch testing'}
     (output/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
     return result
