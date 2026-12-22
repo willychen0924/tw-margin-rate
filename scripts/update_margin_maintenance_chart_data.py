@@ -158,11 +158,6 @@ def render_website(payload: dict) -> str:
     encoded = html.escape(json.dumps(monthly, separators=(",", ":")), quote=True)
     source = source.replace("const monthly = [];", f"const monthly = {encoded};")
     for role, readings in (
-        ("month-date", [monthly[-1]["d"].replace("-", "/")] * 2),
-        ("month-index", [
-            format_index(m, next(row["index"] for row in reversed(payload["markets"][m])
-                                 if row["date"] == monthly[-1]["d"])) for m in ("twse", "tpex")
-        ]),
         ("pe-value", [f"{monthly[-1][m][0]:.2f}倍" for m in ("twse", "tpex")]),
         ("cape-value", [f"{monthly[-1][m][1]:.2f}倍" for m in ("twse", "tpex")]),
     ):

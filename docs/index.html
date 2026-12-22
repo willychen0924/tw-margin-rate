@@ -200,16 +200,10 @@
     background: transparent; box-shadow: inset 0 0 0 1.4px currentColor;
   }
   #margin-maintenance-history .mmc-summary .mmc-cape-small { display: none; }
-  #margin-maintenance-history .mmc-month-label {
-    grid-column: 2; padding: 0 8px; color: var(--mmc-ink-2); font-size: 12px;
-    font-variant-numeric: tabular-nums; white-space: nowrap;
-  }
-  #margin-maintenance-history .mmc-month-label strong { margin-left: 4px; font-weight: 500; }
   @media (min-width: 701px) {
     #margin-maintenance-history .mmc-market-meta {
-      display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 2px;
+      display: grid; grid-template-columns: auto minmax(0, 1fr);
     }
-    #margin-maintenance-history .mmc-market-meta h2 { grid-row: 1 / 3; align-self: center; }
     #margin-maintenance-history .mmc-summary { grid-column: 2; }
     #margin-maintenance-history .mmc-legend-item { min-height: 32px; white-space: nowrap; }
   }
@@ -217,7 +211,6 @@
     #margin-maintenance-history .mmc-summary { display: grid; grid-template-columns: repeat(3, max-content); row-gap: 0; }
   }
   @media (max-width: 700px) {
-    #margin-maintenance-history .mmc-month-label { padding: 2px 3px 0; font-size: 11.5px; }
     #margin-maintenance-history .mmc-chart :is(.mmc-line-pe,.mmc-line-cape) { stroke-width: 1.65; }
   }
   @media (max-width: 410px) {
@@ -343,7 +336,6 @@
         &lt;button type=&quot;button&quot; class=&quot;mmc-legend-item&quot; data-series=&quot;pe&quot; aria-pressed=&quot;false&quot; aria-label=&quot;切換上市本益比&quot;&gt;&lt;i class=&quot;mmc-swatch mmc-pe&quot;&gt;&lt;/i&gt;本益比&lt;strong data-role=&quot;pe-value&quot;&gt;20.03倍&lt;/strong&gt;&lt;/button&gt;
         &lt;button type=&quot;button&quot; class=&quot;mmc-legend-item&quot; data-series=&quot;cape&quot; aria-pressed=&quot;false&quot; aria-label=&quot;切換上市席勒本益比，依前十年實質盈餘估算&quot; title=&quot;以月底收盤指數及前 120 個月的實質盈餘估算&quot;&gt;&lt;i class=&quot;mmc-swatch mmc-cape&quot;&gt;&lt;/i&gt;&lt;span class=&quot;mmc-cape-name&quot;&gt;席勒本益比&lt;/span&gt;&lt;span class=&quot;mmc-cape-small&quot;&gt;席勒PE&lt;/span&gt;&lt;strong data-role=&quot;cape-value&quot;&gt;39.76倍&lt;/strong&gt;&lt;/button&gt;
       &lt;/div&gt;
-      &lt;span class=&quot;mmc-month-label&quot; data-role=&quot;month-label&quot; hidden&gt;月底估值 &lt;strong data-role=&quot;month-date&quot;&gt;2026/11/30&lt;/strong&gt;　加權&lt;strong data-role=&quot;month-index&quot;&gt;41,120&lt;/strong&gt;&lt;/span&gt;
     &lt;/div&gt;
     &lt;div class=&quot;mmc-plot&quot; data-role=&quot;plot&quot;&gt;
       &lt;svg class=&quot;mmc-chart&quot; data-role=&quot;svg&quot; viewBox=&quot;0 0 760 300&quot; role=&quot;img&quot; aria-label=&quot;上市融資維持率、加權指數、融資餘額、融資市值比、本益比與席勒本益比走勢&quot; aria-describedby=&quot;mmc-twse-desc&quot;&gt;
@@ -383,7 +375,6 @@
         &lt;button type=&quot;button&quot; class=&quot;mmc-legend-item&quot; data-series=&quot;pe&quot; aria-pressed=&quot;false&quot; aria-label=&quot;切換櫃買本益比&quot;&gt;&lt;i class=&quot;mmc-swatch mmc-pe&quot;&gt;&lt;/i&gt;本益比&lt;strong data-role=&quot;pe-value&quot;&gt;18.06倍&lt;/strong&gt;&lt;/button&gt;
         &lt;button type=&quot;button&quot; class=&quot;mmc-legend-item&quot; data-series=&quot;cape&quot; aria-pressed=&quot;false&quot; aria-label=&quot;切換櫃買席勒本益比，依前十年實質盈餘估算&quot; title=&quot;以月底收盤指數及前 120 個月的實質盈餘估算&quot;&gt;&lt;i class=&quot;mmc-swatch mmc-cape&quot;&gt;&lt;/i&gt;&lt;span class=&quot;mmc-cape-name&quot;&gt;席勒本益比&lt;/span&gt;&lt;span class=&quot;mmc-cape-small&quot;&gt;席勒PE&lt;/span&gt;&lt;strong data-role=&quot;cape-value&quot;&gt;35.46倍&lt;/strong&gt;&lt;/button&gt;
       &lt;/div&gt;
-      &lt;span class=&quot;mmc-month-label&quot; data-role=&quot;month-label&quot; hidden&gt;月底估值 &lt;strong data-role=&quot;month-date&quot;&gt;2026/11/30&lt;/strong&gt;　櫃買&lt;strong data-role=&quot;month-index&quot;&gt;303.1&lt;/strong&gt;&lt;/span&gt;
     &lt;/div&gt;
     &lt;div class=&quot;mmc-plot&quot; data-role=&quot;plot&quot;&gt;
       &lt;svg class=&quot;mmc-chart&quot; data-role=&quot;svg&quot; viewBox=&quot;0 0 760 300&quot; role=&quot;img&quot; aria-label=&quot;櫃買融資維持率、櫃買指數、融資餘額、融資市值比、本益比與席勒本益比走勢&quot; aria-describedby=&quot;mmc-tpex-desc&quot;&gt;
@@ -451,9 +442,6 @@
       ratioDot: query(&#x27;ratio-dot&#x27;),
       crosshair: query(&#x27;crosshair&#x27;),
       hit: query(&#x27;hit&#x27;),
-      monthLabel: query(&#x27;month-label&#x27;),
-      monthDate: query(&#x27;month-date&#x27;),
-      monthIndex: query(&#x27;month-index&#x27;),
       pePath: query(&#x27;pe-path&#x27;),
       capePath: query(&#x27;cape-path&#x27;),
       peDot: query(&#x27;pe-dot&#x27;),
@@ -706,7 +694,6 @@
     const domain = [low, low + 4 * step];
     const enabled = valuationSeries.some(name =&gt; chart.seriesVisibility[name]);
     chart.month = { series, indexByDate, domain, enabled };
-    chart.monthLabel.hidden = !enabled;
     valuationSeries.forEach((name, k) =&gt; {
       const path = chart[`${name}Path`];
       const d = indices.map((i, n) =&gt; {
@@ -723,8 +710,6 @@
     const { series, indexByDate, domain } = chart.month;
     const point = series[idx];
     const closeIndex = indexByDate.get(point?.d);
-    chart.monthDate.textContent = point ? point.d.replaceAll(&#x27;-&#x27;, &#x27;/&#x27;) : &#x27;—&#x27;;
-    chart.monthIndex.textContent = point ? fmtIndex(chart.market, closeByDay.get(point.d)[chart.config.index]) : &#x27;—&#x27;;
     valuationSeries.forEach((name, k) =&gt; {
       const value = point?.[chart.market][k];
       chart[`${name}Value`].textContent = fmtMultiple(value);
@@ -916,7 +901,11 @@
       if (chart.seriesVisibility.balance) tooltipRows.push(`融資餘額：${fmtBalance(row[keys.balance])}億`);
       if (chart.seriesVisibility.ratio &amp;&amp; Number.isFinite(row[keys.ratio])) tooltipRows.push(`融資市值比：${fmtRatio(row[keys.ratio])}%`);
       if (chart.month.enabled &amp;&amp; point) {
-        tooltipRows.push(`&lt;strong&gt;月底估值 ${point.d.replaceAll(&#x27;-&#x27;, &#x27;/&#x27;)}&lt;/strong&gt;`);
+        const label = chart.market === &#x27;twse&#x27; ? &#x27;加權&#x27; : &#x27;櫃買&#x27;;
+        const close = closeByDay.get(point.d)[keys.index];
+        const suffix = row.d === point.d &amp;&amp; chart.seriesVisibility.index
+          ? &#x27;&#x27; : `　${label} ${fmtIndex(chart.market, close)}`;
+        tooltipRows.push(`&lt;strong&gt;月底估值 ${point.d.replaceAll(&#x27;-&#x27;, &#x27;/&#x27;)}${suffix}&lt;/strong&gt;`);
         if (chart.seriesVisibility.pe) tooltipRows.push(`本益比：${fmtMultiple(point[chart.market][0])}`);
         if (chart.seriesVisibility.cape) tooltipRows.push(`席勒本益比：${fmtMultiple(point[chart.market][1])}`);
       }
