@@ -5,8 +5,9 @@
   const monthly = [];
   const closeByDay = new Map(data.map(row => [row.d, row]));
   const valuationSeries = ['pe', 'cape'];
-  const bounds = { left: 64, right: 672, top: 18, bottom: 246 };
-  let chartHeight = 300;
+  // 座標單位就是實際像素；寬度由版面決定。
+  const bounds = { left: 46, right: 616, top: 8, bottom: 288 };
+  let chartHeight = 334;
   let range = '1y';
   let scaleMode = 'linear';
   const configFor = market => market === 'twse'
@@ -22,9 +23,10 @@
       svg: query('svg'),
       grid: query('grid'),
       axes: query('axes'),
-      riskZone: query('risk-zone'),
       alertLine: query('alert-line'),
-      alertLabel: query('alert-label'),
+      ends: query('ends'),
+      low: query('low'),
+      riskDays: query('risk-days'),
       maintPath: query('maint-path'),
       indexPath: query('index-path'),
       balancePath: query('balance-path'),
@@ -56,20 +58,19 @@
   const isNarrow = () => root.getBoundingClientRect().width <= 700;
   function updateChartGeometry() {
     const narrow = isNarrow();
-    bounds.left = narrow ? 64 : 39;
-    bounds.right = narrow ? 672 : 712;
-    bounds.bottom = narrow ? 366 : 246;
-    chartHeight = narrow ? 500 : 290;
-    // Extra vertical room for the overlays. Keep the axis margins and the two cards aligned.
-    const extra = Math.round((bounds.bottom - bounds.top) * .30);
-    bounds.bottom += extra;
-    chartHeight += extra;
+    const width = Math.max(240, Math.round(charts[0].plot.getBoundingClientRect().width) || 760);
+    bounds.left = narrow ? 32 : 46;
+    // 手機不標右側刻度，數值看上方六格，寬度全部留給圖。
+    bounds.right = width - (narrow ? 8 : 144);
+    bounds.top = 8;
+    bounds.bottom = bounds.top + (narrow ? 230 : 280);
+    // 手機日期一行，刻度名稱另起一行。
+    chartHeight = bounds.bottom + (narrow ? 58 : 44);
     charts.forEach(chart => {
       if (chart.tooltip.parentElement !== root) root.appendChild(chart.tooltip);
-      chart.svg.setAttribute('viewBox', `0 0 760 ${chartHeight}`);
-      // SVG text scales with the viewBox: keep an actual 12px rendered minimum.
-      const renderedWidth = chart.svg.getBoundingClientRect().width;
-      chart.svg.style.setProperty('--mmc-axis-font', `${Math.max(9, 12 * 760 / Math.max(1, renderedWidth))}px`);
+      chart.viewWidth = width;
+      chart.svg.setAttribute('viewBox', `0 0 ${width} ${chartHeight}`);
+      chart.svg.style.setProperty('--mmc-axis-font', narrow ? '12px' : '13px');
       chart.hit.setAttribute('x', bounds.left);
       chart.hit.setAttribute('width', bounds.right - bounds.left);
       chart.hit.setAttribute('y', bounds.top);
@@ -131,18 +132,6 @@
     if (range === '3m') return fixedMonthTicks(rows, Array.from({ length: 12 }, (_, month) => month));
     return fixedMonthTicks(rows, [0, 3, 6, 9]);
   };
-  const yearGuideIndexes = rows => {
-    if (range === 'all' || rows.length <= 1) return [];
-    const first = parseDate(rows[0].d), last = parseDate(rows.at(-1).d);
-    const indexes = [];
-    for (let year = first.getFullYear() + 1; year <= last.getFullYear(); year++) {
-      const date = new Date(year, 0, 1);
-      if (date > last) break;
-      const idx = firstIndexOnOrAfter(rows, date);
-      if (idx > 0 && idx < rows.length - 1) indexes.push(idx);
-    }
-    return indexes;
-  };
   const subset = () => {
     if (range === 'all') return data;
     const cutoff = parseDate(data.at(-1).d);
@@ -163,10 +152,29 @@
       return cursor < 0 ? null : months[cursor];
     });
   };
-  const niceBounds = (values, step, floorValue) => {
-    const lo = Math.min(...values, floorValue);
-    const hi = Math.max(...values);
-    return [Math.floor((lo - step * 0.35) / step) * step, Math.ceil((hi + step * 0.35) / step) * step];
+  const niceBounds = values => {
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const pad = (hi - lo) * 0.07 || Math.abs(hi) * 0.02 || 1;
+    return [Math.max(0, lo - pad), hi + pad];
+  };
+  const stepOf = domain => {
+    const rough = (domain[1] - domain[0]) / 5, power = 10 ** Math.floor(Math.log10(rough)), unit = rough / power;
+    return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 2.5 ? 2.5 : unit <= 5 ? 5 : 10) * power;
+  };
+  const ticksIn = domain => {
+    const step = stepOf(domain), ticks = [];
+    for (let v = Math.ceil(domain[0] / step - 1e-9) * step; v <= domain[1]; v += step) ticks.push(Number(v.toFixed(6)));
+    return ticks;
+  };
+  // 維持率刻度以 130 為中心，每 20 一格，至少留出 110。
+  const maintenanceBounds = values => {
+    const lo = Math.min(...values, 130), hi = Math.max(...values, 130), span = hi - lo;
+    return [Math.min(108, lo - span * 0.13), hi + span * 0.09];
+  };
+  const maintenanceTicks = domain => {
+    const ticks = [];
+    for (let v = 130 - 20 * Math.floor((130 - domain[0]) / 20); v <= domain[1]; v += 20) ticks.push(v);
+    return ticks;
   };
   const xFor = (i, n) => bounds.left + (n <= 1 ? 0 : i / (n - 1)) * (bounds.right - bounds.left);
   const yFor = (v, domain) => bounds.bottom - (v - domain[0]) / (domain[1] - domain[0]) * (bounds.bottom - bounds.top);
@@ -182,21 +190,23 @@
     }).join(' ');
   };
   const fmtIndex = (market, value) => market === 'twse' ? Math.round(value).toLocaleString('zh-TW') : Number(value).toFixed(1);
-  const fmtAxisIndex = (market, value) => {
-    if (!isNarrow() || Math.abs(value) < 1000) return fmtIndex(market, value);
-    return `${Number((value / 1000).toFixed(1))}k`;
-  };
   const fmtMaintenance = value => (Math.round((value + Number.EPSILON) * 10) / 10).toFixed(1);
   const balanceFor = value => Number(value);
-  const fmtBalanceAmount = value => Number(value).toLocaleString('zh-TW', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+  const fmtBalanceAmount = value => Number(value).toLocaleString('zh-TW', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const fmtBalance = value => fmtBalanceAmount(balanceFor(value));
   const fmtRatio = value => Number(value).toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const stepFor = values => {
-    const span = Math.max(...values) - Math.min(...values);
-    const rough = Math.max(span / 4, 1);
-    const power = 10 ** Math.floor(Math.log10(rough));
-    const unit = rough / power;
-    return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power;
+  const stepFor = ticks => ticks.some(v => Math.abs(v * 10 - Math.round(v * 10)) > 1e-6) ? 2 : ticks.some(v => v % 1) ? 1 : 0;
+  // 指數以百分之一點為整數相減再四捨五入，避免浮點誤差少算 0.1 點。
+  const roundedChange = (now, previous, digits) => {
+    const cents = Math.round(now * 100) - Math.round(previous * 100);
+    return Math.sign(cents) * Math.floor(Math.abs(cents) / 10 ** (2 - digits) + 0.5) / 10 ** digits;
+  };
+  // 歷史位置只計算嚴格較高或較低的交易日，當日與同值日不列入。
+  const historyPosition = (values, now) => {
+    const higher = values.filter(value => value > now).length, lower = values.filter(value => value < now).length;
+    // 先以整數乘 100，避免 276 / 480 * 100 變成 57.49999999999999。
+    const percent = Math.round(Math.max(higher, lower) * 100 / values.length);
+    return { word: higher >= lower ? '低' : '高', percent };
   };
   const node = (name, attrs, text) => {
     const el = document.createElementNS(NS, name);
@@ -214,58 +224,130 @@
     });
   };
 
-  function drawAxes(chart, rows, maintDomain, indexDomain, balanceDomain) {
+  const seriesText = {
+    maint: { short: '維持率', unit: '%' }, index: { short: '指數', unit: '' }, balance: { short: '融資餘額', unit: '億' },
+    ratio: { short: '市值比', unit: '%' }, pe: { short: '本益比', unit: '倍' }, cape: { short: '席勒本益比', unit: '倍' },
+  };
+  const seriesLabel = (chart, name) => name === 'index' ? chart.config.indexLabel : name === 'maint' ? '融資維持率' : name === 'ratio' ? '融資市值比' : seriesText[name].short;
+  const axisTitle = (chart, name) => `${seriesLabel(chart, name)}${seriesText[name].unit ? `（${seriesText[name].unit}）` : ''}`;
+
+  // 左軸：維持率優先，關掉時才換成本益比倍數。右軸：指數優先，再來是融資餘額、市值比。
+  const axisPlan = chart => {
+    const on = chart.seriesVisibility;
+    // 期間內還沒有月底收盤（例如 1 月的 YTD）時，本益比沒有線，也不標刻度。
+    const months = chart.month.indexByDate.size > 0;
+    return {
+      left: on.maint ? 'maint' : months && on.pe ? 'pe' : months && on.cape ? 'cape' : null,
+      right: ['index', 'balance', 'ratio'].find(name => on[name]) ?? null,
+      bothValuations: months && !on.maint && on.pe && on.cape,
+    };
+  };
+
+  function drawAxes(chart, rows, domains) {
     chart.grid.replaceChildren();
     chart.axes.replaceChildren();
-    const ticks = 4;
     const narrow = isNarrow();
-    const leftAxisX = narrow ? bounds.left - 9 : bounds.left - 25;
-    const leftAxisAnchor = narrow ? 'end' : 'start';
-    const rightAxisX = bounds.right + 9;
-    for (let i = 0; i <= ticks; i++) {
-      const y = bounds.top + i / ticks * (bounds.bottom - bounds.top);
-      const mv = maintDomain[1] - i / ticks * (maintDomain[1] - maintDomain[0]);
-      const indexTick = indexDomain[1] - i / ticks * (indexDomain[1] - indexDomain[0]);
-      const iv = scaleMode === 'log' ? 10 ** indexTick : indexTick;
-      chart.grid.appendChild(node('line', { x1: bounds.left, x2: bounds.right, y1: y, y2: y, class: 'mmc-grid-line' }));
-      chart.axes.appendChild(node('text', { x: leftAxisX, y: y + 4, 'text-anchor': leftAxisAnchor, class: 'mmc-axis-label' }, Math.round(mv)));
-      chart.axes.appendChild(node('text', { x: rightAxisX, y: y + 4, 'text-anchor': 'start', class: 'mmc-axis-label' }, fmtAxisIndex(chart.market, iv)));
-    }
-    yearGuideIndexes(rows).forEach(idx => {
-      const x = xFor(idx, rows.length);
-      chart.grid.appendChild(node('line', { x1: x, x2: x, y1: bounds.top, y2: bounds.bottom, class: 'mmc-year-line' }));
+    const { left, right, bothValuations } = axisPlan(chart);
+    const base = bounds.bottom + 14;
+    const add = (parent, name, attrs, text) => parent.appendChild(node(name, attrs, text));
+    const ticksFor = name => name === 'maint' ? maintenanceTicks(domains.maint) : ticksIn(domains[name]);
+    const leftTone = !left || bothValuations ? '' : ` mmc-tone-${left}`;
+    const leftTicks = left ? ticksFor(left) : [];
+    const rightTicks = right ? ticksFor(right) : [];
+    const gridName = left ?? right;
+    (left ? leftTicks : rightTicks).forEach(v => {
+      const y = yFor(v, domains[gridName]);
+      add(chart.grid, 'line', { x1: bounds.left, x2: bounds.right, y1: y, y2: y, class: 'mmc-grid-line' });
     });
-    axisTicks(rows).forEach(tick => {
-      let x = xFor(tick.idx, rows.length);
-      const anchor = tick.idx === 0 ? 'start' : tick.idx === rows.length - 1 ? 'end' : 'middle';
-      if (!narrow) {
-        // Keep larger date labels clear of the horizontal axis titles.
-        const fontSize = parseFloat(chart.svg.style.getPropertyValue('--mmc-axis-font'));
-        const labelWidth = tick.label.length * fontSize * 0.64;
-        const before = anchor === 'start' ? 0 : anchor === 'end' ? labelWidth : labelWidth / 2;
-        const after = labelWidth - before;
-        x = Math.max(leftAxisX + fontSize * 4 + 8 + before, Math.min(rightAxisX - 8 - after, x));
-      }
-      const label = node('text', { x, y: bounds.bottom + 24, 'text-anchor': anchor, class: 'mmc-axis-label mmc-x-axis-label' });
-      if (narrow && tick.label.includes('/')) {
-        // Two short rows retain year/month context without colliding on phones.
-        const [year, month] = tick.label.split('/');
-        label.appendChild(node('tspan', { x, dy: 0 }, year));
-        label.appendChild(node('tspan', { x, dy: '1.15em' }, month));
-        label.setAttribute('aria-label', tick.label);
-      } else {
-        label.textContent = tick.label;
-      }
+    const leftDigits = stepFor(leftTicks), rightDigits = stepFor(rightTicks);
+    leftTicks.forEach(v => add(chart.axes, 'text', {
+      x: bounds.left - (narrow ? 6 : 12), y: yFor(v, domains[left]) + 4, 'text-anchor': 'end',
+      class: `mmc-axis-label${left === 'maint' && v === 130 ? ' mmc-tone-alert' : leftTone}`,
+    }, v.toFixed(leftDigits)));
+    if (!narrow) rightTicks.forEach(v => {
+      const y = yFor(v, domains[right]);
+      if (y > bounds.bottom - (bounds.bottom - bounds.top) * 0.06) return;
+      const text = v.toLocaleString('zh-TW', { minimumFractionDigits: rightDigits, maximumFractionDigits: rightDigits });
+      add(chart.axes, 'text', { x: chart.viewWidth, y: y + 4, 'text-anchor': 'end', class: `mmc-axis-label mmc-tone-${right}` }, text);
+    });
+    add(chart.grid, 'line', { x1: bounds.left, x2: bounds.right, y1: base, y2: base, class: 'mmc-base-line' });
+
+    const leftTitle = !left ? '' : bothValuations ? '本益比、席勒本益比（倍）' : axisTitle(chart, left);
+    const rightTitle = right && !narrow ? axisTitle(chart, right) : '';
+    const titleWidth = narrow ? 0 : leftTitle.length * 12;
+    // 手機省略重複的年份：1 月只寫年，其他只寫月；第一個不是 1 月時才寫年／月。
+    const compact = (label, i) => {
+      const [year, month] = label.split('/');
+      return !month || month === '01' ? year : i === 0 ? label : month;
+    };
+    const dateTicks = axisTicks(rows);
+    // 第一個日期離下一個太近時略過，年份改由下一個標示。
+    if (narrow && dateTicks.length > 1) {
+      const [first, second] = dateTicks;
+      const needed = (compact(first.label, 0).length + compact(second.label, 1).length) * 4 + 2;
+      if (xFor(second.idx, rows.length) - xFor(first.idx, rows.length) < needed) dateTicks.shift();
+    }
+    dateTicks.forEach((tick, i) => {
+      const text = narrow ? compact(tick.label, i) : tick.label.replaceAll('-', '/');
+      const x = xFor(tick.idx, rows.length);
+      const half = text.length * 4;
+      // 靠左的日期讓位給刻度名稱；要移太遠就只留刻度線。
+      const labelX = Math.max(titleWidth ? titleWidth + 10 + half : bounds.left, Math.min(bounds.right - half, x));
+      add(chart.axes, 'line', { x1: x, x2: x, y1: base, y2: base + 6, class: 'mmc-tick-line' });
+      if (Math.abs(labelX - x) > 30) return;
+      const label = node('text', { x: labelX, y: base + 20, 'text-anchor': 'middle', class: 'mmc-axis-label mmc-x-axis-label' });
+      label.textContent = text;
+      if (text !== tick.label) label.setAttribute('aria-label', tick.label);
       chart.axes.appendChild(label);
     });
-    const axisTitleY = bounds.bottom + 24;
-    chart.axes.appendChild(node('text', { x: leftAxisX, y: axisTitleY, 'text-anchor': 'start', class: 'mmc-axis-title mmc-axis-title-maint' }, '維持率'));
-    chart.axes.appendChild(node('text', { x: rightAxisX, y: axisTitleY, 'text-anchor': 'start', class: 'mmc-axis-title mmc-axis-title-index' }, '指數'));
-    const alertY = yFor(130, maintDomain);
-    chart.riskZone.setAttribute('x', bounds.left); chart.riskZone.setAttribute('y', Math.max(bounds.top, alertY));
-    chart.riskZone.setAttribute('width', bounds.right - bounds.left); chart.riskZone.setAttribute('height', Math.max(0, bounds.bottom - alertY));
-    chart.alertLine.setAttribute('x1', bounds.left); chart.alertLine.setAttribute('x2', bounds.right); chart.alertLine.setAttribute('y1', alertY); chart.alertLine.setAttribute('y2', alertY);
-    chart.alertLabel.setAttribute('x', bounds.left + 5); chart.alertLabel.setAttribute('y', alertY - 6);
+    const titleY = base + (narrow ? 40 : 21);
+    add(chart.axes, 'text', { x: 0, y: titleY, 'text-anchor': 'start', class: `mmc-axis-title mmc-axis-title-maint${leftTone}` }, leftTitle);
+    add(chart.axes, 'text', { x: chart.viewWidth, y: titleY, 'text-anchor': 'end', class: `mmc-axis-title mmc-axis-title-index${right ? ` mmc-tone-${right}` : ''}` }, rightTitle);
+
+    const alertY = yFor(130, domains.maint);
+    for (const [key, value] of Object.entries({ x1: bounds.left, x2: bounds.right, y1: alertY, y2: alertY })) chart.alertLine.setAttribute(key, value);
+    chart.alertLine.style.display = chart.seriesVisibility.maint ? '' : 'none';
+  }
+
+  // 低於 130% 的交易日貼在時間軸上，並標出期間最低點。
+  function drawMaintenanceMarks(chart, rows, maint, domain) {
+    chart.riskDays.replaceChildren();
+    chart.low.replaceChildren();
+    const narrow = isNarrow(), base = bounds.bottom + 14;
+    const slot = (bounds.right - bounds.left) / Math.max(1, rows.length - 1);
+    let days = 0, start = -1, lowest = 0;
+    maint.forEach((value, i) => {
+      if (value < maint[lowest]) lowest = i;
+      if (value < 130) { days++; if (start < 0) start = i; }
+      if (start >= 0 && (value >= 130 || i === maint.length - 1)) {
+        const end = value < 130 ? i : i - 1;
+        const x = xFor(start, rows.length);
+        chart.riskDays.appendChild(node('rect', { x, y: base - 2, width: Math.max(3, Math.min((end - start + 1) * slot, bounds.right - x)), height: 5, rx: 1, class: 'mmc-risk-day' }));
+        start = -1;
+      }
+    });
+    if (narrow) {
+      chart.riskDays.appendChild(node('text', { x: chart.viewWidth, y: base + 40, 'text-anchor': 'end', class: 'mmc-risk-label' }, `低於 130%：${days} 日`));
+    } else {
+      chart.riskDays.appendChild(node('text', { x: bounds.right + 14, y: base + 4, class: 'mmc-risk-label' }, '低於 130%'));
+      chart.riskDays.appendChild(node('text', { x: chart.viewWidth, y: base + 4, 'text-anchor': 'end', class: 'mmc-risk-label' }, `${days} 日`));
+    }
+    if (!chart.seriesVisibility.maint) return;
+    const x = xFor(lowest, rows.length), y = yFor(maint[lowest], domain);
+    const labelX = Math.max(bounds.left + 41, Math.min(bounds.right - (narrow ? 34 : 41), x));
+    chart.low.appendChild(node('rect', { x: labelX - 41, y: y + 8, width: 82, height: 16, rx: 3, class: 'mmc-low-back' }));
+    chart.low.appendChild(node('text', { x: labelX, y: y + 20, 'text-anchor': 'middle', class: 'mmc-low-label' }, `低點 ${fmtMaintenance(maint[lowest])}%`));
+    chart.low.appendChild(node('circle', { cx: x, cy: y, r: 4, class: 'mmc-low-dot' }));
+  }
+
+  // 線尾直接寫名稱；太近時上下錯開。手機寬度不足，名稱看上方開關。
+  function drawEndLabels(chart, levels) {
+    chart.ends.replaceChildren();
+    if (isNarrow()) return;
+    const gap = 19, items = levels.filter(item => chart.seriesVisibility[item.name] && Number.isFinite(item.y)).sort((a, b) => a.y - b.y);
+    items.forEach((item, i) => { if (i) item.y = Math.max(item.y, items[i - 1].y + gap); });
+    for (let i = items.length - 1, limit = bounds.bottom; i >= 0; i--) { items[i].y = Math.min(items[i].y, limit); limit = items[i].y - gap; }
+    items.forEach(item => chart.ends.appendChild(node('text', { x: bounds.right + 14, y: item.y + 4, class: `mmc-end-label mmc-tone-${item.name}` }, seriesText[item.name].short)));
   }
 
   const fmtMultiple = value => Number.isFinite(value) ? `${value.toFixed(2)}倍` : '—';
@@ -332,18 +414,22 @@
     const ratio = rows.map(d => d[keys.ratio] == null ? Number.NaN : Number(d[keys.ratio]));
     const finiteRatio = ratio.filter(Number.isFinite);
     const indexPlot = index.map(indexFor);
-    const maintDomain = niceBounds(maint, 10, 130);
-    const indexStep = scaleMode === 'log' ? 0.1 : chart.market === 'twse' ? 5000 : 25;
-    const indexDomain = niceBounds(indexPlot, indexStep, Math.min(...indexPlot));
-    const balanceStep = stepFor(balance);
-    const balanceDomain = niceBounds(balance, balanceStep, Math.min(...balance));
-    const ratioDomain = finiteRatio.length
-      ? niceBounds(finiteRatio, 0.05, Math.min(...finiteRatio))
-      : [0, 1];
-    drawAxes(chart, rows, maintDomain, indexDomain, balanceDomain);
+    const maintDomain = maintenanceBounds(maint);
+    const indexDomain = niceBounds(indexPlot);
+    const balanceDomain = niceBounds(balance);
+    const ratioDomain = finiteRatio.length ? niceBounds(finiteRatio) : [0, 1];
     drawValuations(chart, rows);
+    const valuationDomain = chart.month.domain;
+    drawAxes(chart, rows, { maint: maintDomain, index: indexDomain, balance: balanceDomain, ratio: ratioDomain, pe: valuationDomain, cape: valuationDomain });
+    drawMaintenanceMarks(chart, rows, maint, maintDomain);
+    const lastMonth = chart.month.indexByDate.size ? chart.month.series.at(-1)[chart.market] : [];
+    drawEndLabels(chart, [
+      { name: 'maint', y: yFor(maint.at(-1), maintDomain) }, { name: 'index', y: yFor(indexPlot.at(-1), indexDomain) },
+      { name: 'balance', y: yFor(balance.at(-1), balanceDomain) }, { name: 'ratio', y: yFor(ratio.at(-1), ratioDomain) },
+      { name: 'pe', y: yFor(lastMonth[0], valuationDomain) }, { name: 'cape', y: yFor(lastMonth[1], valuationDomain) },
+    ]);
     const ratioStart = rows.find(row => Number.isFinite(row[keys.ratio]))?.d ?? keys.ratioStart;
-    chart.desc.textContent = `${keys.maintLabel}、${keys.indexLabel}與融資餘額，${rows[0].d}至${rows.at(-1).d}；融資市值比自${ratioStart}起。選配的本益比和席勒本益比共用獨立倍數刻度，左軸固定為維持率，右軸為指數。`;
+    chart.desc.textContent = `${keys.maintLabel}、${keys.indexLabel}與融資餘額，${rows[0].d}至${rows.at(-1).d}；融資市值比自${ratioStart}起。本益比和席勒本益比共用獨立倍數刻度；左右軸屬於哪條線，標示在圖下方兩角。`;
     const target = { maint, index, balance, ratio, maintDomain, indexDomain, balanceDomain, ratioDomain, rows };
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!animate || reduced || !chart.shown) {
@@ -465,8 +551,7 @@
     root.querySelectorAll(`[${attr}]`).forEach(btn => {
       const active = btn.getAttribute(attr) === value;
       btn.setAttribute('aria-pressed', String(active));
-      btn.classList.toggle('btn-primary', active);
-    });
+          });
   }
   root.querySelectorAll('[data-range]').forEach(btn => btn.addEventListener('click', () => {
     range = btn.dataset.range; activate('range', range, 'data-range'); renderAll(true);
@@ -483,7 +568,7 @@
     const showInteraction = clientX => {
       if (!chart.shown) return;
       const rect = chart.svg.getBoundingClientRect();
-      const px = (clientX - rect.left) / rect.width * 760;
+      const px = (clientX - rect.left) / rect.width * (chart.viewWidth ?? 760);
       const idx = Math.max(0, Math.min(chart.shown.rows.length - 1, Math.round((px - bounds.left) / (bounds.right - bounds.left) * (chart.shown.rows.length - 1))));
       const row = chart.shown.rows[idx], keys = chart.config, x = xFor(idx, chart.shown.rows.length);
       inspectRow(row);
@@ -506,7 +591,7 @@
       chart.tooltip.setAttribute('aria-hidden', 'false'); chart.tooltip.style.visibility = 'visible';
       const plotRect = chart.plot.getBoundingClientRect();
       const box = chart.tooltip.getBoundingClientRect();
-      const screenX = x / 760 * plotRect.width;
+      const screenX = x / (chart.viewWidth ?? 760) * plotRect.width;
       const viewportPadding = 8;
       const desiredLeft = plotRect.left + screenX - box.width / 2;
       const tooltipLift = isNarrow() ? 16 : 12;
@@ -589,11 +674,58 @@
     renderAll(false);
   });
   const geometryObserver = new ResizeObserver(() => {
-    const previousHeight = chartHeight;
+    const previous = `${chartHeight}/${charts[0].viewWidth}`;
     updateChartGeometry();
-    if (chartHeight !== previousHeight) renderAll(false);
+    if (`${chartHeight}/${charts[0].viewWidth}` !== previous) renderAll(false);
   });
   geometryObserver.observe(root);
+
+  // 字卡：指數漲跌、近一年區間與歷史位置，每次開啟都由嵌入資料重算。
+  function fillCards() {
+    const last = data.at(-1), previous = data.at(-2) ?? last;
+    const yearAgo = parseDate(last.d);
+    yearAgo.setFullYear(yearAgo.getFullYear() - 1);
+    const year = data.filter(row => parseDate(row.d) >= yearAgo);
+    root.querySelector('[data-role="updated-weekday"]').textContent = displayDate(last.d).slice(-3);
+    charts.forEach(({ market, config }) => {
+      const card = root.querySelector(`[data-card="${market}"]`);
+      const digits = market === 'twse' ? 0 : 1;
+      const change = roundedChange(last[config.index], previous[config.index], digits);
+      const delta = card.querySelector('[data-role="index-delta"]');
+      delta.dataset.tone = change > 0 ? 'up' : change < 0 ? 'down' : 'flat';
+      delta.textContent = `${change > 0 ? '▲' : change < 0 ? '▼' : '—'} ${Math.abs(change).toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+      const recent = year.map(row => row[config.maint]);
+      card.querySelector('[data-role="year-range"]').textContent = `${fmtMaintenance(Math.min(...recent))}–${fmtMaintenance(Math.max(...recent))}`;
+      const now = last[config.maint];
+      const { word, percent } = historyPosition(data.map(row => row[config.maint]), now);
+      card.querySelector('[data-role="history-note"]').textContent = `比 ${data[0].d.slice(0, 4)} 年以來 ${percent}% 的交易日${word}`;
+    });
+  }
+  fillCards();
+
+  // 亮暗：選擇由外層頁面保存；「隨系統」由外層偵測後傳入，內層只負責套用。
+  const themeMessageType = 'tw-margin-rate:theme';
+  const themeButtons = Array.from(root.querySelectorAll('[data-theme-mode]'));
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme(mode, dark) {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    themeButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeMode === mode)));
+    root.style.visibility = '';
+  }
+  // 等外層回覆保存的選擇再顯示，避免先亮後暗；沒有外層時照系統設定顯示。
+  if (parent !== window) root.style.visibility = 'hidden';
+  window.setTimeout(() => { if (root.style.visibility) applyTheme('system', systemDark.matches); }, 400);
+  if (parent === window) applyTheme('system', systemDark.matches);
+  window.addEventListener('message', event => {
+    if (event.source !== parent || event.data?.type !== themeMessageType || event.data.action !== 'state') return;
+    applyTheme(event.data.mode, event.data.dark === true);
+  });
+  themeButtons.forEach(button => button.addEventListener('click', () => {
+    const mode = button.dataset.themeMode;
+    applyTheme(mode, mode === 'dark' || (mode === 'system' && systemDark.matches));
+    parent.postMessage({ type: themeMessageType, action: 'set', mode }, '*');
+  }));
+  parent.postMessage({ type: themeMessageType, action: 'get' }, '*');
   renderAll(false);
   parent.postMessage({ type: preferencesMessageType, action: 'get' }, '*');
 })();

@@ -100,43 +100,15 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(source.count('class=&quot;mmc-market-chip&quot;'), 2)
         self.assertEqual(source.count('data-role=&quot;stat-maint-value&quot;'), 2)
         self.assertEqual(source.count('class=&quot;mmc-stat-percent&quot;'), 2)
-        self.assertIn(".mmc-stat-listed::before { background: var(--mmc-blue); }", source)
-        self.assertIn(".mmc-stat-tpex::before { background: #c99a4e; }", source)
-        self.assertIn(".mmc-stat-percent { font-size: 26px; font-weight: 700; }", source)
-        self.assertIn("--mmc-blue: #4a7fd0;", source)
-        self.assertIn("--mmc-orange: #e0783c;", source)
-        self.assertIn("--mmc-green: #4e9e72;", source)
-        self.assertIn("--mmc-purple: #8a6fc0;", source)
-        self.assertIn("--mmc-page: #f5f1e8;", source)
-        self.assertIn("--mmc-surface: #ffffff;", source)
-        self.assertIn("--mmc-ink: #2f2b25;", source)
-        self.assertIn("--mmc-ink-2: #6b655c;", source)
-        self.assertIn("--mmc-muted: #a69f93;", source)
-        self.assertIn("--mmc-tint: #ece6db;", source)
-        self.assertIn("--mmc-active: #2a2622;", source)
-        self.assertIn(".mmc-line-maint { stroke: var(--mmc-blue); stroke-width: 2.4; }", source)
-        self.assertIn(".mmc-line-index { stroke: var(--mmc-orange); opacity: .7; }", source)
-        self.assertIn(".mmc-line-balance { stroke: var(--mmc-green); opacity: .7; }", source)
-        self.assertIn(".mmc-line-ratio { stroke: var(--mmc-purple); opacity: .7; }", source)
-        self.assertIn("@media (min-width: 701px)", source)
-        self.assertIn(".mmc-line { stroke-width: 1.4; }", source)
-        self.assertIn(".mmc-line-maint { stroke-width: 2.5; }", source)
-        self.assertIn(".mmc-dot { r: 3.2px; }", source)
-        self.assertEqual(
-            source.count('class=&quot;mmc-dot mmc-dot-maint&quot; r=&quot;5&quot;'),
-            2,
-        )
-        self.assertIn(
-            '[data-tone=&quot;up&quot;] { color: var(--mmc-up); background: rgba(199,74,63,.14); }',
-            source,
-        )
-        self.assertIn(
-            '[data-tone=&quot;down&quot;] { color: var(--mmc-down); background: rgba(26,158,95,.14); }',
-            source,
-        )
-        self.assertIn("--mmc-down: #1a9e5f;", source)
+        # 2026-12-23 核准的亮暗兩套配色。
+        for token in ("--mmc-page: #ece1d1;", "--mmc-surface: #fffdf9;", "--mmc-maint: #3569bd;",
+                      "--mmc-page: #080d14;", "--mmc-surface: #15202d;", "--mmc-big: #e6bd62;"):
+            self.assertIn(token, source)
+        self.assertIn(":root[data-theme=&quot;dark&quot;]", source)
+        self.assertEqual(source.count('data-theme-mode=&quot;'), 3)
+        for role in ("index-delta", "year-range", "history-note"):
+            self.assertEqual(source.count(f'data-role=&quot;{role}&quot;&gt;'), 2)
         self.assertEqual(source.count('data-role=&quot;stat-balance-value&quot;'), 2)
-        self.assertEqual(source.count('class=&quot;mmc-balance-total&quot;'), 2)
         self.assertEqual(source.count('data-role=&quot;maint-delta&quot;'), 2)
         self.assertEqual(source.count('data-role=&quot;balance-delta&quot;'), 2)
         for market in ("twse", "tpex"):
@@ -152,15 +124,10 @@ class OutputTests(unittest.TestCase):
             self.assertIn(maintenance_delta, source)
             self.assertNotIn(f"{maintenance_delta} pt", source)
             self.assertIn(balance_delta, source)
-        self.assertIn(".mmc-balance-total { white-space: nowrap; }", source)
-        self.assertIn(
-            "flex: 0 0 auto; padding: 2px 7px; font-size: 12px; "
-            "line-height: 1.2; white-space: nowrap;",
-            source,
-        )
         self.assertNotIn("💡 B 版：", source)
-        self.assertLess(source.index("mmc-stat-row"), source.index("mmc-toolbar"))
-        self.assertLess(source.index("mmc-toolbar"), source.index("mmc-market-section"))
+        body = source[source.index("&lt;div id=&quot;margin-maintenance-history"):]
+        self.assertLess(body.index("mmc-toolbar"), body.index("mmc-stat-row"))
+        self.assertLess(body.index("mmc-stat-row"), body.index("mmc-market-section"))
 
     def test_contextual_calendar_axis_is_present(self) -> None:
         source = self.html_path.read_text(encoding="utf-8")
@@ -168,22 +135,15 @@ class OutputTests(unittest.TestCase):
         self.assertIn("const fixedYearTicks =", source)
         self.assertIn("fixedMonthTicks(rows, [0, 3, 6, 9])", source)
         self.assertIn("fixedMonthTicks(rows, [0, 6])", source)
-        self.assertIn("const yearGuideIndexes =", source)
-        self.assertIn("mmc-year-line", source)
         self.assertNotIn("rows[idx].d.slice(5)", source)
 
     def test_mobile_axes_and_long_press_touch_interaction(self) -> None:
         source = self.html_path.read_text(encoding="utf-8")
-        self.assertIn("--mmc-grid: #ded6c8;", source)
-        self.assertIn(".mmc-axis-label { fill: var(--mmc-ink-2); font-size: var(--mmc-axis-font, 9px);", source)
-        self.assertIn(".mmc-axis-title { fill: var(--mmc-ink-2); font-size: var(--mmc-axis-font, 9px); font-weight: 400; letter-spacing: .18em; }", source)
-        self.assertIn(".mmc-axis-title { display: none; }", source)
-        self.assertIn(".mmc-axis-label { font-weight: 500; }", source)
-        self.assertIn("12 * 760 / Math.max(1, renderedWidth)", source)
-        self.assertIn("label.appendChild(node(&#x27;tspan&#x27;", source)
-        self.assertIn("const fmtAxisIndex = (market, value) =&gt;", source)
-        self.assertIn("if (!isNarrow() || Math.abs(value) &lt; 1000)", source)
-        self.assertIn("`${Number((value / 1000).toFixed(1))}k`", source)
+        # 座標為實際像素；手機只留左側刻度，日期一行並省略重複年份。
+        self.assertIn("chart.svg.setAttribute(&#x27;viewBox&#x27;, `0 0 ${width} ${chartHeight}`)", source)
+        self.assertIn("narrow ? &#x27;12px&#x27; : &#x27;13px&#x27;", source)
+        self.assertIn("if (!narrow) rightTicks.forEach", source)
+        self.assertIn("const compact = (label, i) =&gt;", source)
         self.assertIn("touch-action: pan-y; user-select: none;", source)
         self.assertIn("-webkit-touch-callout: none;", source)
         self.assertIn("chart.hit.addEventListener(&#x27;pointerdown&#x27;", source)
@@ -208,74 +168,37 @@ class OutputTests(unittest.TestCase):
         self.assertNotIn("`餘額 ${fmtBalanceAmount(balanceDomain[1])}`", source)
         self.assertNotIn("mmc-legend-label", source)
         self.assertNotIn("mmc-legend-unit", source)
-        self.assertEqual(source.count("mmc-balance-reading"), 3)
-        self.assertIn(".mmc-summary .mmc-balance-reading { gap: 1px; }", source)
         self.assertEqual(source.count('class=&quot;mmc-legend-long&quot;&gt;融資維持率&lt;/span&gt;'), 2)
         self.assertNotIn("&gt;上市融資維持率 &lt;strong", source)
         self.assertNotIn("&gt;櫃買融資維持率 &lt;strong", source)
 
     def test_mobile_legend_uses_compact_labels(self) -> None:
         source = self.html_path.read_text(encoding="utf-8")
-        self.assertEqual(source.count('class=&quot;mmc-legend-long&quot;'), 8)
-        self.assertEqual(source.count('class=&quot;mmc-legend-short&quot;'), 8)
-        self.assertEqual(source.count('&gt;維持率&lt;/span&gt;'), 2)
-        self.assertEqual(source.count('&gt;指數&lt;/span&gt;'), 2)
-        self.assertEqual(source.count('&gt;餘額&lt;/span&gt;'), 2)
-        self.assertEqual(source.count('&gt;市值比&lt;/span&gt;'), 2)
-        self.assertIn(".mmc-summary .mmc-legend-long { display: none; }", source)
-        self.assertIn(".mmc-summary .mmc-legend-short { display: inline; }", source)
+        self.assertEqual(source.count('class=&quot;mmc-legend-long&quot;'), 10)
+        for label in ("維持率", "指數", "餘額", "市值比", "席勒"):
+            self.assertEqual(source.count(f'class=&quot;mmc-legend-short&quot;&gt;{label}&lt;/span&gt;'), 2)
+        self.assertIn(".mmc-legend-long { display: none; }", source)
+        self.assertIn(".mmc-legend-short { display: inline; }", source)
 
     def test_chart_is_fixed_to_linear_and_mobile_stats_stack(self) -> None:
         source = self.html_path.read_text(encoding="utf-8")
         self.assertNotIn("data-scale=", source)
         self.assertIn("let scaleMode = &#x27;linear&#x27;;", source)
         self.assertIn("let range = &#x27;1y&#x27;;", source)
-        self.assertIn(
-            'class=&quot;btn btn-primary&quot; data-range=&quot;1y&quot; '
-            'aria-pressed=&quot;true&quot;',
-            source,
-        )
-        self.assertIn(
-            'class=&quot;btn&quot; data-range=&quot;all&quot; '
-            'aria-pressed=&quot;false&quot;',
-            source,
-        )
-        self.assertIn('data-range=&quot;3m&quot;', source)
+        self.assertEqual(source.count('data-range=&quot;'), 8)
+        self.assertIn('data-range=&quot;1y&quot; aria-pressed=&quot;true&quot;', source)
+        self.assertIn('data-range=&quot;all&quot; aria-pressed=&quot;false&quot;', source)
         self.assertIn("range.endsWith(&#x27;m&#x27;)", source)
-        self.assertIn("min-width: 0; min-height: 32px; border: 0;", source)
-        self.assertIn("font-size: 13px; line-height: 1.1;", source)
-        self.assertIn("@media (max-width: 640px)", source)
-        self.assertIn(
-            ".mmc-stat-row { grid-template-columns: 1fr; }",
-            source,
-        )
-        self.assertNotIn(
-            ".mmc-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
-            source,
-        )
-        self.assertIn("bounds.bottom = narrow ? 366 : 246", source)
-        self.assertIn("chartHeight = narrow ? 500 : 290", source)
-        self.assertIn("padding: 20px 20px 8px; overflow: hidden;", source)
-        self.assertIn("--mmc-surface-soft: #faf7f0;", source)
-        self.assertIn("justify-content: flex-start; flex-wrap: wrap; gap: 12px;", source)
-        self.assertIn("margin: -20px -20px 10px; padding: 11px 18px;", source)
-        self.assertIn("border-bottom: 1px solid var(--mmc-border); background: var(--mmc-surface-soft);", source)
-        self.assertIn("padding: 5px 13px; border-radius: 8px;", source)
-        self.assertIn("font-size: 15px; font-weight: 800; letter-spacing: .03em;", source)
-        self.assertIn("background: rgba(74,127,208,.14); color: #2c5aa6;", source)
-        self.assertIn("background: rgba(201,154,78,.18); color: #8a6320;", source)
-        self.assertIn("font-size: 12.5px; font-variant-numeric: tabular-nums;", source)
-        self.assertIn("margin: 0; padding: 3px 8px; border: 1px solid transparent; border-radius: 7px;", source)
-        self.assertIn("margin-left: 1px; color: var(--mmc-ink); font-weight: 800;", source)
-        self.assertIn("display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; justify-content: stretch; gap: 0 8px;", source)
-        self.assertIn("display: grid; grid-column: 2; grid-template-columns: repeat(2, minmax(0, 1fr));", source)
-        self.assertIn("justify-content: stretch; gap: 0 8px; width: 100%;", source)
-        self.assertIn("min-width: 0; min-height: 32px; padding: 4px 2px; line-height: 1.1; white-space: nowrap;", source)
-        self.assertIn("@media (max-width: 360px)", source)
-        self.assertIn("grid-template-columns: auto minmax(0, 1fr); gap: 0 4px;", source)
-        self.assertIn("min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; font-size: 11.5px;", source)
-        self.assertIn(".mmc-swatch { width: 8px; height: 8px; }", source)
-        self.assertIn(".mmc-market-section { padding: 16px 10px 10px; }", source)
+        # 兩張字卡在手機仍並排，只留數字；期間一條、緊貼圖表。
+        self.assertIn(".mmc-stat-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));", source)
+        mobile = source[source.index("@media (max-width: 700px)"):]
+        self.assertIn(".mmc-delta, .mmc-index-delta, .mmc-mini-delta, .mmc-stat-foot { display: none; }", mobile)
+        self.assertIn("grid-template-columns: repeat(8, minmax(0, 1fr))", mobile)
+        self.assertIn(".mmc-range { order: 3;", mobile)
+        # 維持率刻度以 130 為中心；左右軸依開啟的線決定。
+        self.assertIn("const maintenanceTicks = domain =&gt;", source)
+        self.assertIn("130 - 20 * Math.floor((130 - domain[0]) / 20)", source)
+        self.assertIn("const axisPlan = chart =&gt;", source)
         self.assertIn("position: fixed; left: 0; top: 0; z-index: 100;", source)
         self.assertIn("chart.tooltip.parentElement !== root", source)
         self.assertIn("root.appendChild(chart.tooltip)", source)
@@ -283,22 +206,18 @@ class OutputTests(unittest.TestCase):
             "const desiredTop = plotRect.top + bounds.bottom / chartHeight * plotRect.height - tooltipLift",
             source,
         )
-        self.assertIn("const tooltipLift = isNarrow() ? 16 : 12", source)
         self.assertIn("window.innerHeight - box.height - viewportPadding", source)
-        self.assertIn("bounds.left = narrow ? 64 : 39", source)
-        self.assertIn("bounds.right = narrow ? 672 : 712", source)
         self.assertIn("chart.hit.setAttribute(&#x27;width&#x27;, bounds.right - bounds.left)", source)
-        self.assertIn("const axisTitleY = bounds.bottom + 24", source)
-        self.assertIn("const leftAxisX = narrow ? bounds.left - 9 : bounds.left - 25", source)
-        self.assertIn("const leftAxisAnchor = narrow ? &#x27;end&#x27; : &#x27;start&#x27;", source)
-        self.assertIn("const rightAxisX = bounds.right + 9", source)
-        self.assertIn("{ x: leftAxisX, y: axisTitleY, &#x27;text-anchor&#x27;: &#x27;start&#x27;", source)
-        self.assertIn("{ x: rightAxisX, y: axisTitleY, &#x27;text-anchor&#x27;: &#x27;start&#x27;", source)
-        self.assertNotIn("writing-mode: vertical-rl", source)
         self.assertIn("const geometryObserver = new ResizeObserver", source)
-        self.assertNotIn("mmc-stat-dot", source)
         self.assertNotIn("融資維持率走勢 ·", source)
-        self.assertIn("display: flex; align-items: baseline; justify-content: space-between", source)
+
+    def test_theme_choice_is_kept_by_the_outer_page(self) -> None:
+        source = self.html_path.read_text(encoding="utf-8")
+        self.assertIn("'tw-margin-rate:theme:v1'", source)
+        self.assertIn("const modes = ['light', 'dark', 'system'];", source)
+        self.assertIn("window.matchMedia('(prefers-color-scheme: dark)')", source)
+        self.assertIn("system.addEventListener('change', apply)", source)
+        self.assertIn("tw-margin-rate:theme&#x27;", source)
 
     def test_series_toggles_are_remembered_per_market(self) -> None:
         source = self.html_path.read_text(encoding="utf-8")
@@ -329,8 +248,9 @@ class OutputTests(unittest.TestCase):
         self.assertNotIn('type=&quot;date&quot;', source)
         self.assertIn("charts.forEach(chart =&gt; applyInspectionRow(chart, row, true))", source)
         self.assertIn("fixedMonthTicks(rows, Array.from({ length: 12 }", source)
-        self.assertIn(".mmc-stat-balance { flex-wrap: wrap; row-gap: 4px; }", source)
-        self.assertIn("width: min(100%, 350px)", source)
+        # 單檔可攜：數字字型內嵌，不連外部網址。
+        self.assertIn("src:url(data:font/woff2;base64,", source)
+        self.assertNotIn("&lt;link", source)
 
     def test_failed_atomic_write_preserves_previous_file(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

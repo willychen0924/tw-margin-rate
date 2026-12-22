@@ -1,0 +1,57 @@
+name: Check reviewed chart layout
+on:
+  push:
+    branches: ['codex/verify-chart-layout-872ea5f']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONPATH: scripts
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact input version, both generated files and chart tests
+        run: |
+          git diff --exit-code 872ea5fc23e4322f16a84236d98891be780e25f6 HEAD -- data config src .github/workflows/pages.yml
+          echo "e5c8992e2dde1dc8753fd262ad76c5c740a2d4423f23dcc66e5a8c6feb4fa890  docs/index.html" | sha256sum -c -
+          cmp index.html docs/index.html
+          H=data/processed/margin-maintenance-history.json
+          git show 872ea5fc23e4322f16a84236d98891be780e25f6:$H > "$RUNNER_TEMP/original.json"
+          python scripts/update_margin_maintenance_chart_data.py --history "$H" --html "$RUNNER_TEMP/display.html" --mirror "$RUNNER_TEMP/mirror.html"
+          cmp "$RUNNER_TEMP/display.html" docs/index.html
+          cmp "$RUNNER_TEMP/mirror.html" index.html
+          python scripts/validate_margin_outputs.py --history "$H" --html docs/index.html --expect-baseline --reference "$RUNNER_TEMP/original.json"
+          node --test tests/chart_logic.test.cjs
+      - name: Install Chromium for the project browser checks
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Run the full desktop and phone acceptance on the preview
+        run: |
+          python - <<'PY'
+          import json, os, http.server, threading, functools
+          from pathlib import Path
+          from browser_acceptance import verify
+          h = json.loads(Path('data/processed/margin-maintenance-history.json').read_text())
+          handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory='docs')
+          with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as httpd:
+              t = threading.Thread(target=httpd.serve_forever, daemon=True)
+              t.start()
+              try:
+                  result = verify(f'http://127.0.0.1:{httpd.server_port}/index.html', h, Path(os.environ['RUNNER_TEMP'])/'browser')
+                  assert not result['errors'] and result['date']=='2026-12-22'
+                  print(result)
+              finally:
+                  httpd.shutdown()
+                  t.join()
+          PY
