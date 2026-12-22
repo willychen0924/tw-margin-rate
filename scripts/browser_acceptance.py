@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright, expect
 LEGEND_VALUES_JS = """(r) => [
     (Math.round((r.maintenance + Number.EPSILON) * 10) / 10).toFixed(1) + "%",
     r.market === "twse" ? Math.round(r.index).toLocaleString("zh-TW") : r.index.toFixed(1),
-    r.financed_amount.toLocaleString("zh-TW", {minimumFractionDigits:1, maximumFractionDigits:1, useGrouping:false}),
+    r.financed_amount.toLocaleString("zh-TW", {minimumFractionDigits:1, maximumFractionDigits:1}),
     r.margin_market_cap_ratio.toLocaleString("zh-TW", {minimumFractionDigits:2, maximumFractionDigits:2}) + "%"
 ]"""
 
@@ -81,7 +81,6 @@ def verify(url, history, output, *, monthly_path=None):
                 path=chart.locator(f'[data-role="{series}-path"]')
                 assert len(path.get_attribute('d') or '')>10, f'{market} {series} empty path'
             assert chart.locator('[data-role="alert-line"]').get_attribute('y1')
-            expect(chart.locator('[data-role="alert-label"]')).to_have_text('')
         assert frame.locator('[data-scale]:visible').count()==0
         for width in (1280,768,390,360,320):
             page.set_viewport_size({'width':width,'height':900})
@@ -94,7 +93,23 @@ def verify(url, history, output, *, monthly_path=None):
                     for button in frame.locator(f'[data-chart="{market}"] [data-series]').all():
                         assert button.bounding_box()['height']>=31.5,'legend touch height'
                         assert button.evaluate('(e)=>e.scrollWidth <= e.clientWidth + 1'),'legend overflow'
+        page.set_viewport_size({'width':390,'height':900})
+        page.wait_for_timeout(120)
+        assert frame.locator('.mmc-stat-card [data-tone]:visible').count()==0, 'phone cards must hide changes'
+        assert frame.locator('.mmc-axis-title-index').first.text_content()=='', 'phone hides the right axis'
+        assert frame.locator('.mmc-stat-row').bounding_box()['y'] < frame.locator('.mmc-range').bounding_box()['y'] < frame.locator('[data-chart="twse"]').bounding_box()['y']
         page.set_viewport_size({'width':1280,'height':900})
+        theme=frame.locator('html')
+        for scheme in ('dark','light'):
+            page.emulate_media(color_scheme=scheme)
+            expect(theme).to_have_attribute('data-theme',scheme)
+        for mode in ('dark','light'):
+            frame.locator(f'[data-theme-mode="{mode}"]').click()
+            expect(theme).to_have_attribute('data-theme',mode)
+            page.reload()
+            expect(theme).to_have_attribute('data-theme',mode)
+            page.screenshot(path=str(output/f'theme-{mode}.png'),full_page=True)
+        frame.locator('[data-theme-mode="system"]').click()
         buttons=frame.locator('[data-series]')
         assert buttons.count()==12
         for button in buttons.all(): button.click()
@@ -122,9 +137,9 @@ def verify(url, history, output, *, monthly_path=None):
             expect(tw.locator(f'[data-role="{name}-path"]')).to_be_hidden()
             expect(ot.locator(f'[data-role="{name}-path"]')).to_be_visible()
         expect(tw.locator('[data-role="cape-path"]')).to_be_visible()
-        expect(tw.locator('.mmc-axis-title-maint')).to_have_text('維持率')
-        expect(tw.locator('.mmc-axis-title-index')).to_have_text('指數')
-        assert scales(tw)==axes['twse'], 'axis or 130% guide changed when hiding maintenance'
+        expect(tw.locator('.mmc-axis-title-maint')).to_have_text('席勒本益比（倍）')
+        expect(tw.locator('.mmc-axis-title-index')).to_have_text('加權指數')
+        assert not scales(tw)['visible'], '130% guide must follow maintenance'
         page.reload()
         expect(tw.locator('[data-series="pe"]')).to_have_attribute('aria-pressed','false')
         expect(ot.locator('[data-series="pe"]')).to_have_attribute('aria-pressed','true')
@@ -133,7 +148,8 @@ def verify(url, history, output, *, monthly_path=None):
         page.screenshot(path=str(output/'valuation-index.png'))
         for name in ('maint','balance','ratio'):
             tw.locator(f'[data-series="{name}"]').click()
-        expect(tw.locator('.mmc-axis-title-maint')).to_have_text('維持率')
+        expect(tw.locator('.mmc-axis-title-maint')).to_have_text('融資維持率（%）')
+        assert scales(tw)==axes['twse']
         assert tw.locator('[data-role="alert-line"]').evaluate("e=>getComputedStyle(e).display!=='none'")
         for period in ('all','3m','6m','ytd','1y','2y','3y','5y'):
             frame.locator(f'[data-range="{period}"]').click()
@@ -171,7 +187,7 @@ def verify(url, history, output, *, monthly_path=None):
         assert not errors, f'JavaScript errors: {errors}'
         browser.close()
     result={'url':url,'date':latest['twse']['date'],'widths':[1280,768,390,360,320],
-            'twelve_toggle_reload_memory':True,'month_end_hover':True,'six_series_overlay':True,'fixed_axes_and_warning':True,'all_period_buttons':True,'synchronized_hover':True,'synthetic_touch_longpress_drag':True,'errors':errors,
+            'twelve_toggle_reload_memory':True,'month_end_hover':True,'six_series_overlay':True,'axes_follow_visible_series':True,'theme_modes_and_memory':True,'all_period_buttons':True,'synchronized_hover':True,'synthetic_touch_longpress_drag':True,'errors':errors,
             'scope':'DOM/geometry/interaction checks and screenshots; not human visual judgment or physical touch testing'}
     (output/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
     return result

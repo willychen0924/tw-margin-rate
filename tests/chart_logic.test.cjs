@@ -152,3 +152,43 @@ test('month-end dates and closes only appear in the tooltip and use the correct 
     assert.doesNotMatch(render(2),/月底估值|本益比/);
   }
 });
+
+const cardHelpers = vm.runInNewContext(source.slice(source.indexOf('  const roundedChange ='), source.indexOf('  const node =')) + '({roundedChange, historyPosition})');
+test('index change rounds half up in exact hundredths', () => {
+  const { roundedChange } = cardHelpers;
+  const cents = value => Math.round(value * 100);
+  for (const [market, digits] of [['twse', 0], ['tpex', 1]]) {
+    const rows = history.markets[market];
+    for (let i = 1; i < rows.length; i++) {
+      const raw = cents(rows[i].index) - cents(rows[i - 1].index), unit = 10 ** (2 - digits);
+      const whole = Math.trunc(Math.abs(raw) / unit) + (Math.abs(raw) % unit * 2 >= unit ? 1 : 0);
+      assert.equal(Math.abs(roundedChange(rows[i].index, rows[i - 1].index, digits)), whole / 10 ** digits, rows[i].date);
+    }
+  }
+  assert.equal(roundedChange(304.01, 304.80, 1), -0.8);
+  assert.equal(roundedChange(300, 300, 1), 0);
+});
+test('history position excludes the same day and ties', () => {
+  const { historyPosition } = cardHelpers;
+  const plain = (...args) => ({ ...historyPosition(...args) });
+  assert.deepEqual(plain([1, 2, 2, 2, 3, 4, 5, 6, 7, 8], 2), { word: '低', percent: 60 });
+  assert.deepEqual(plain([1, 2, 3, 4, 5, 6, 7, 7, 7, 9], 7), { word: '高', percent: 60 });
+});
+test('history position rounds an exact 57.5% to 58% in either direction', () => {
+  const values = history.markets.tpex
+    .filter(row => row.date <= '2019-06-14')
+    .map(row => row.maintenance);
+  assert.equal(values.length, 480);
+  assert.equal(values.filter(v => v > values.at(-1)).length, 276);
+  const position = series => ({ ...cardHelpers.historyPosition(series, series.at(-1)) });
+  assert.deepEqual(position(values), { word: '低', percent: 58 });
+  assert.deepEqual(position(values.map(v => -v)), { word: '高', percent: 58 });
+});
+test('valuation axis and labels need a month-end inside the period', () => {
+  const plan = vm.runInNewContext(source.slice(source.indexOf('  const axisPlan ='), source.indexOf('  function drawAxes(')) + 'axisPlan');
+  const chart = size => ({ month: { indexByDate: { size } }, seriesVisibility: { maint: false, index: true, balance: false, ratio: false, pe: true, cape: true } });
+  assert.equal(plan(chart(0)).left, null);
+  assert.equal(plan(chart(0)).bothValuations, false);
+  assert.equal(plan(chart(1)).left, 'pe');
+  assert.match(source, /const lastMonth = chart\.month\.indexByDate\.size \?/);
+});

@@ -1,101 +1,120 @@
 <div id="margin-maintenance-history">
-  <header class="mmc-page-head">
-    <div class="mmc-kicker">台股融資維持率 · 上市 / 櫃買</div>
-    <div class="mmc-updated">資料日期 2026/09/04</div>
+  <header class="mmc-page-head" aria-label="台股融資維持率 · 上市 / 櫃買">
+    <div class="mmc-title">
+      <h1>台股融資維持率</h1>
+      <div class="mmc-updated-row"><span class="mmc-updated">資料日期 2026/01/01</span><span data-role="updated-weekday"></span></div>
+    </div>
+    <div class="mmc-toolbar">
+      <div class="mmc-segmented mmc-range" role="group" aria-label="期間">
+        <button type="button" data-range="3m" aria-pressed="false" aria-label="3 個月"><span class="mmc-wide">3 個月</span><span class="mmc-compact" aria-hidden="true">3m</span></button>
+        <button type="button" data-range="6m" aria-pressed="false" aria-label="6 個月"><span class="mmc-wide">6 個月</span><span class="mmc-compact" aria-hidden="true">6m</span></button>
+        <button type="button" data-range="ytd" aria-pressed="false" aria-label="今年"><span class="mmc-wide">今年</span><span class="mmc-compact" aria-hidden="true">YTD</span></button>
+        <button type="button" data-range="1y" aria-pressed="true" aria-label="1 年"><span class="mmc-wide">1 年</span><span class="mmc-compact" aria-hidden="true">1y</span></button>
+        <button type="button" data-range="2y" aria-pressed="false" aria-label="2 年"><span class="mmc-wide">2 年</span><span class="mmc-compact" aria-hidden="true">2y</span></button>
+        <button type="button" data-range="3y" aria-pressed="false" aria-label="3 年"><span class="mmc-wide">3 年</span><span class="mmc-compact" aria-hidden="true">3y</span></button>
+        <button type="button" data-range="5y" aria-pressed="false" aria-label="5 年"><span class="mmc-wide">5 年</span><span class="mmc-compact" aria-hidden="true">5y</span></button>
+        <button type="button" data-range="all" aria-pressed="false" aria-label="全部"><span class="mmc-wide">全部</span><span class="mmc-compact" aria-hidden="true">All</span></button>
+      </div>
+      <div class="mmc-segmented mmc-theme" role="group" aria-label="亮暗模式">
+        <button type="button" data-theme-mode="light" aria-pressed="false" aria-label="亮色" title="亮色"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"></circle><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"></path></svg></button>
+        <button type="button" data-theme-mode="dark" aria-pressed="false" aria-label="暗色" title="暗色"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.3 8.3 0 0 1 9.8 4a8.3 8.3 0 1 0 10.2 10.2z"></path></svg></button>
+        <button type="button" data-theme-mode="system" aria-pressed="true" aria-label="隨系統切換" title="隨系統切換"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="1.8"></rect><path d="M8.5 20.5h7M12 16.5v4"></path></svg></button>
+      </div>
+    </div>
   </header>
 
   <div class="mmc-stat-row" aria-label="最新數值">
-    <article class="mmc-stat-card mmc-stat-listed">
-      <div class="mmc-stat-top">
-        <span class="mmc-market-chip">上市</span>
-        <span class="mmc-stat-label">融資維持率</span>
-        <span class="mmc-latest-label">最新</span>
-      </div>
-      <div class="mmc-stat-value-row">
-        <div class="mmc-stat-value"><span data-role="stat-maint-value">167.3</span><span class="mmc-stat-percent">%</span></div>
-        <span class="mmc-delta" data-tone="up" data-role="maint-delta">▲ 3.5</span>
-      </div>
-      <div class="mmc-stat-metrics">
-        <div class="mmc-stat-metric">
-          <span class="mmc-metric-label">加權指數</span>
-          <span class="mmc-stat-index">46,551</span>
+    <article class="mmc-stat-card mmc-stat-listed" data-card="twse">
+      <div class="mmc-stat-main">
+        <div>
+          <div class="mmc-stat-top">
+            <span class="mmc-market-chip">上市</span>
+            <span class="mmc-stat-label">融資維持率</span>
+          </div>
+          <div class="mmc-stat-value-row">
+            <div class="mmc-stat-value"><span data-role="stat-maint-value">0.0</span><span class="mmc-stat-percent">%</span></div>
+            <span class="mmc-delta" data-tone="flat" data-role="maint-delta">— 0.0</span>
+          </div>
         </div>
-        <div class="mmc-stat-metric">
-          <span class="mmc-metric-label">融資餘額</span>
-          <span class="mmc-stat-balance"><span class="mmc-balance-total"><strong data-role="stat-balance-value">5,819.0</strong>億</span><span class="mmc-mini-delta" data-tone="up" data-role="balance-delta">▲ 31.6億</span></span>
+        <div class="mmc-stat-metrics">
+          <div class="mmc-stat-metric">
+            <span class="mmc-metric-label"><span class="mmc-wide">加權</span>指數</span>
+            <span class="mmc-stat-index">0</span>
+            <span class="mmc-index-delta" data-tone="flat" data-role="index-delta">—</span>
+          </div>
+          <div class="mmc-stat-metric">
+            <span class="mmc-metric-label"><span class="mmc-wide">融資</span>餘額</span>
+            <span class="mmc-stat-balance"><strong data-role="stat-balance-value">0.0</strong><span class="mmc-stat-unit">億</span></span>
+            <span class="mmc-mini-delta" data-tone="flat" data-role="balance-delta">— 0.0億</span>
+          </div>
         </div>
       </div>
+      <div class="mmc-stat-foot"><span>近一年 <span class="mmc-num" data-role="year-range">—</span></span><span data-role="history-note">—</span></div>
     </article>
-    <article class="mmc-stat-card mmc-stat-tpex">
-      <div class="mmc-stat-top">
-        <span class="mmc-market-chip">櫃買</span>
-        <span class="mmc-stat-label">融資維持率</span>
-        <span class="mmc-latest-label">最新</span>
-      </div>
-      <div class="mmc-stat-value-row">
-        <div class="mmc-stat-value"><span data-role="stat-maint-value">162.3</span><span class="mmc-stat-percent">%</span></div>
-        <span class="mmc-delta" data-tone="up" data-role="maint-delta">▲ 4.0</span>
-      </div>
-      <div class="mmc-stat-metrics">
-        <div class="mmc-stat-metric">
-          <span class="mmc-metric-label">櫃買指數</span>
-          <span class="mmc-stat-index">402.5</span>
+    <article class="mmc-stat-card mmc-stat-tpex" data-card="tpex">
+      <div class="mmc-stat-main">
+        <div>
+          <div class="mmc-stat-top">
+            <span class="mmc-market-chip">櫃買</span>
+            <span class="mmc-stat-label">融資維持率</span>
+          </div>
+          <div class="mmc-stat-value-row">
+            <div class="mmc-stat-value"><span data-role="stat-maint-value">0.0</span><span class="mmc-stat-percent">%</span></div>
+            <span class="mmc-delta" data-tone="flat" data-role="maint-delta">— 0.0</span>
+          </div>
         </div>
-        <div class="mmc-stat-metric">
-          <span class="mmc-metric-label">融資餘額</span>
-          <span class="mmc-stat-balance"><span class="mmc-balance-total"><strong data-role="stat-balance-value">1,982.4</strong>億</span><span class="mmc-mini-delta" data-tone="up" data-role="balance-delta">▲ 20.8億</span></span>
+        <div class="mmc-stat-metrics">
+          <div class="mmc-stat-metric">
+            <span class="mmc-metric-label"><span class="mmc-wide">櫃買</span>指數</span>
+            <span class="mmc-stat-index">0</span>
+            <span class="mmc-index-delta" data-tone="flat" data-role="index-delta">—</span>
+          </div>
+          <div class="mmc-stat-metric">
+            <span class="mmc-metric-label"><span class="mmc-wide">融資</span>餘額</span>
+            <span class="mmc-stat-balance"><strong data-role="stat-balance-value">0.0</strong><span class="mmc-stat-unit">億</span></span>
+            <span class="mmc-mini-delta" data-tone="flat" data-role="balance-delta">— 0.0億</span>
+          </div>
         </div>
       </div>
+      <div class="mmc-stat-foot"><span>近一年 <span class="mmc-num" data-role="year-range">—</span></span><span data-role="history-note">—</span></div>
     </article>
-  </div>
-
-  <div class="mmc-toolbar">
-    <div class="mmc-segmented" role="group" aria-label="期間">
-      <button type="button" class="btn" data-range="all" aria-pressed="false">All</button>
-      <button type="button" class="btn" data-range="3m" aria-pressed="false">3m</button>
-      <button type="button" class="btn" data-range="6m" aria-pressed="false">6m</button>
-      <button type="button" class="btn" data-range="ytd" aria-pressed="false">YTD</button>
-      <button type="button" class="btn btn-primary" data-range="1y" aria-pressed="true">1y</button>
-      <button type="button" class="btn" data-range="2y" aria-pressed="false">2y</button>
-      <button type="button" class="btn" data-range="3y" aria-pressed="false">3y</button>
-      <button type="button" class="btn" data-range="5y" aria-pressed="false">5y</button>
-    </div>
   </div>
 
   <section class="mmc-market-section" data-chart="twse" aria-labelledby="mmc-twse-heading">
     <div class="mmc-market-meta">
       <h2 id="mmc-twse-heading">上市</h2>
-      <div class="mmc-summary" aria-label="上市圖例與目前數值">
-        <span data-role="date" class="mmc-date mmc-visually-hidden">2026/09/04</span>
-        <button type="button" class="mmc-legend-item" data-series="maint" aria-pressed="true" aria-label="切換上市融資維持率"><i class="mmc-swatch mmc-maint"></i><span class="mmc-legend-long">融資維持率</span><span class="mmc-legend-short">維持率</span><strong data-role="maint-value">167.3%</strong></button>
-        <button type="button" class="mmc-legend-item" data-series="index" aria-pressed="true" aria-label="切換加權指數"><i class="mmc-swatch mmc-index"></i><span class="mmc-legend-long">加權指數</span><span class="mmc-legend-short">指數</span><strong data-role="index-value">46,551</strong></button>
-        <button type="button" class="mmc-legend-item" data-series="balance" aria-pressed="true" aria-label="切換上市融資餘額"><i class="mmc-swatch mmc-balance"></i><span class="mmc-legend-long">融資餘額</span><span class="mmc-legend-short">餘額</span><span class="mmc-balance-reading"><strong data-role="balance-value">5819.0</strong>億</span></button>
-        <button type="button" class="mmc-legend-item" data-series="ratio" aria-pressed="true" aria-label="切換上市融資市值比"><i class="mmc-swatch mmc-ratio"></i><span class="mmc-legend-long">融資市值比</span><span class="mmc-legend-short">市值比</span><strong data-role="ratio-value">0.39%</strong></button>
-        <button type="button" class="mmc-legend-item" data-series="pe" aria-pressed="false" aria-label="切換上市本益比"><i class="mmc-swatch mmc-pe"></i>本益比<strong data-role="pe-value">—</strong></button>
-        <button type="button" class="mmc-legend-item" data-series="cape" aria-pressed="false" aria-label="切換上市席勒本益比，依前十年實質盈餘估算" title="以月底收盤指數及前 120 個月的實質盈餘估算"><i class="mmc-swatch mmc-cape"></i><span class="mmc-cape-name">席勒本益比</span><span class="mmc-cape-small">席勒PE</span><strong data-role="cape-value">—</strong></button>
+      <span data-role="date" class="mmc-date mmc-visually-hidden">2026/01/01</span>
+      <div class="mmc-summary" role="group" aria-label="上市線條開關與目前數值">
+        <button type="button" class="mmc-legend-item" data-series="maint" aria-pressed="true" aria-label="切換上市融資維持率"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">融資維持率</span><span class="mmc-legend-short">維持率</span></span><span class="mmc-reading"><strong data-role="maint-value">—</strong></span></button>
+        <button type="button" class="mmc-legend-item" data-series="index" aria-pressed="true" aria-label="切換上市加權指數"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">加權指數</span><span class="mmc-legend-short">指數</span></span><span class="mmc-reading"><strong data-role="index-value">—</strong></span></button>
+        <button type="button" class="mmc-legend-item" data-series="balance" aria-pressed="true" aria-label="切換上市融資餘額"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">融資餘額</span><span class="mmc-legend-short">餘額</span></span><span class="mmc-reading"><strong data-role="balance-value">0.0</strong><span class="mmc-unit">億</span></span></button>
+        <button type="button" class="mmc-legend-item" data-series="ratio" aria-pressed="true" aria-label="切換上市融資市值比"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">融資市值比</span><span class="mmc-legend-short">市值比</span></span><span class="mmc-reading"><strong data-role="ratio-value">—</strong></span></button>
+        <button type="button" class="mmc-legend-item" data-series="pe" aria-pressed="false" aria-label="切換上市本益比"><i class="mmc-swatch" aria-hidden="true"></i><span>本益比</span><span class="mmc-reading"><strong data-role="pe-value">—</strong></span></button>
+        <button type="button" class="mmc-legend-item" data-series="cape" aria-pressed="false" aria-label="切換上市席勒本益比" title="以月底收盤指數及前 120 個月的實質盈餘估算"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">席勒本益比</span><span class="mmc-legend-short">席勒</span></span><span class="mmc-reading"><strong data-role="cape-value">—</strong></span></button>
       </div>
     </div>
     <div class="mmc-plot" data-role="plot">
-      <svg class="mmc-chart" data-role="svg" viewBox="0 0 760 300" role="img" aria-label="上市融資維持率、加權指數、融資餘額、融資市值比、本益比與席勒本益比走勢" aria-describedby="mmc-twse-desc">
-        <desc id="mmc-twse-desc">上市融資維持率估值、加權指數、融資餘額與融資市值比，自2017年7月3日起。</desc>
+      <svg class="mmc-chart" data-role="svg" viewBox="0 0 760 334" role="img" aria-label="上市融資維持率、加權指數、融資餘額、融資市值比、本益比與席勒本益比走勢" aria-describedby="mmc-twse-desc">
+        <desc id="mmc-twse-desc"></desc>
         <g data-role="grid"></g><g data-role="axes"></g>
-        <rect data-role="risk-zone" class="mmc-risk-zone"></rect>
         <line data-role="alert-line" class="mmc-alert-line"></line>
-        <text data-role="alert-label" class="mmc-warn-label"></text>
         <path data-role="index-path" class="mmc-line mmc-line-index"></path>
         <path data-role="balance-path" class="mmc-line mmc-line-balance"></path>
         <path data-role="ratio-path" class="mmc-line mmc-line-ratio"></path>
         <path data-role="pe-path" class="mmc-line mmc-line-pe"></path>
         <path data-role="cape-path" class="mmc-line mmc-line-cape"></path>
         <path data-role="maint-path" class="mmc-line mmc-line-maint"></path>
-        <circle data-role="index-dot" class="mmc-dot mmc-dot-index" r="4"></circle>
-        <circle data-role="balance-dot" class="mmc-dot mmc-dot-balance" r="4"></circle>
-        <circle data-role="ratio-dot" class="mmc-dot mmc-dot-ratio" r="4"></circle>
-        <circle data-role="pe-dot" class="mmc-dot mmc-pe" r="5"></circle>
-        <circle data-role="cape-dot" class="mmc-dot mmc-cape" r="5"></circle>
-        <circle data-role="maint-dot" class="mmc-dot mmc-dot-maint" r="5"></circle>
+        <g data-role="risk-days"></g>
         <line data-role="crosshair" class="mmc-crosshair"></line>
-        <rect data-role="hit" class="mmc-hit" x="58" y="18" width="644" height="228"></rect>
+        <g data-role="low"></g>
+        <g data-role="ends"></g>
+        <circle data-role="ratio-dot" class="mmc-dot mmc-dot-ratio" r="4.5"></circle>
+        <circle data-role="balance-dot" class="mmc-dot mmc-dot-balance" r="4.5"></circle>
+        <circle data-role="index-dot" class="mmc-dot mmc-dot-index" r="4.5"></circle>
+        <circle data-role="pe-dot" class="mmc-dot mmc-dot-pe" r="4.5"></circle>
+        <circle data-role="cape-dot" class="mmc-dot mmc-dot-cape" r="4.5"></circle>
+        <circle data-role="maint-dot" class="mmc-dot mmc-dot-maint" r="4.5"></circle>
+        <rect data-role="hit" class="mmc-hit" x="46" y="8" width="570" height="280"></rect>
       </svg>
       <div data-role="tooltip" class="mmc-tooltip" aria-hidden="true"></div>
     </div>
@@ -104,40 +123,42 @@
   <section class="mmc-market-section" data-chart="tpex" aria-labelledby="mmc-tpex-heading">
     <div class="mmc-market-meta">
       <h2 id="mmc-tpex-heading">櫃買</h2>
-      <div class="mmc-summary" aria-label="櫃買圖例與目前數值">
-        <span data-role="date" class="mmc-date mmc-visually-hidden">2026/09/04</span>
-        <button type="button" class="mmc-legend-item" data-series="maint" aria-pressed="true" aria-label="切換櫃買融資維持率"><i class="mmc-swatch mmc-maint"></i><span class="mmc-legend-long">融資維持率</span><span class="mmc-legend-short">維持率</span><strong data-role="maint-value">162.3%</strong></button>
-        <button type="button" class="mmc-legend-item" data-series="index" aria-pressed="true" aria-label="切換櫃買指數"><i class="mmc-swatch mmc-index"></i><span class="mmc-legend-long">櫃買指數</span><span class="mmc-legend-short">指數</span><strong data-role="index-value">402.5</strong></button>
-        <button type="button" class="mmc-legend-item" data-series="balance" aria-pressed="true" aria-label="切換櫃買融資餘額"><i class="mmc-swatch mmc-balance"></i><span class="mmc-legend-long">融資餘額</span><span class="mmc-legend-short">餘額</span><span class="mmc-balance-reading"><strong data-role="balance-value">1982.4</strong>億</span></button>
-        <button type="button" class="mmc-legend-item" data-series="ratio" aria-pressed="true" aria-label="切換櫃買融資市值比"><i class="mmc-swatch mmc-ratio"></i><span class="mmc-legend-long">融資市值比</span><span class="mmc-legend-short">市值比</span><strong data-role="ratio-value">1.79%</strong></button>
-        <button type="button" class="mmc-legend-item" data-series="pe" aria-pressed="false" aria-label="切換櫃買本益比"><i class="mmc-swatch mmc-pe"></i>本益比<strong data-role="pe-value">—</strong></button>
-        <button type="button" class="mmc-legend-item" data-series="cape" aria-pressed="false" aria-label="切換櫃買席勒本益比，依前十年實質盈餘估算" title="以月底收盤指數及前 120 個月的實質盈餘估算"><i class="mmc-swatch mmc-cape"></i><span class="mmc-cape-name">席勒本益比</span><span class="mmc-cape-small">席勒PE</span><strong data-role="cape-value">—</strong></button>
+      <span data-role="date" class="mmc-date mmc-visually-hidden">2026/01/01</span>
+      <div class="mmc-summary" role="group" aria-label="櫃買線條開關與目前數值">
+        <button type="button" class="mmc-legend-item" data-series="maint" aria-pressed="true" aria-label="切換櫃買融資維持率"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">融資維持率</span><span class="mmc-legend-short">維持率</span></span><span class="mmc-reading"><strong data-role="maint-value">—</strong></span></button>
+        <button type="button" class="mmc-legend-item" data-series="index" aria-pressed="true" aria-label="切換櫃買櫃買指數"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">櫃買指數</span><span class="mmc-legend-short">指數</span></span><span class="mmc-reading"><strong data-role="index-value">—</strong></span></button>
+        <button type="button" class="mmc-legend-item" data-series="balance" aria-pressed="true" aria-label="切換櫃買融資餘額"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">融資餘額</span><span class="mmc-legend-short">餘額</span></span><span class="mmc-reading"><strong data-role="balance-value">0.0</strong><span class="mmc-unit">億</span></span></button>
+        <button type="button" class="mmc-legend-item" data-series="ratio" aria-pressed="true" aria-label="切換櫃買融資市值比"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">融資市值比</span><span class="mmc-legend-short">市值比</span></span><span class="mmc-reading"><strong data-role="ratio-value">—</strong></span></button>
+        <button type="button" class="mmc-legend-item" data-series="pe" aria-pressed="false" aria-label="切換櫃買本益比"><i class="mmc-swatch" aria-hidden="true"></i><span>本益比</span><span class="mmc-reading"><strong data-role="pe-value">—</strong></span></button>
+        <button type="button" class="mmc-legend-item" data-series="cape" aria-pressed="false" aria-label="切換櫃買席勒本益比" title="以月底收盤指數及前 120 個月的實質盈餘估算"><i class="mmc-swatch" aria-hidden="true"></i><span><span class="mmc-legend-long">席勒本益比</span><span class="mmc-legend-short">席勒</span></span><span class="mmc-reading"><strong data-role="cape-value">—</strong></span></button>
       </div>
     </div>
     <div class="mmc-plot" data-role="plot">
-      <svg class="mmc-chart" data-role="svg" viewBox="0 0 760 300" role="img" aria-label="櫃買融資維持率、櫃買指數、融資餘額、融資市值比、本益比與席勒本益比走勢" aria-describedby="mmc-tpex-desc">
-        <desc id="mmc-tpex-desc">櫃買融資維持率估值、櫃買指數、融資餘額與融資市值比，自2017年7月3日起。</desc>
+      <svg class="mmc-chart" data-role="svg" viewBox="0 0 760 334" role="img" aria-label="櫃買融資維持率、櫃買指數、融資餘額、融資市值比、本益比與席勒本益比走勢" aria-describedby="mmc-tpex-desc">
+        <desc id="mmc-tpex-desc"></desc>
         <g data-role="grid"></g><g data-role="axes"></g>
-        <rect data-role="risk-zone" class="mmc-risk-zone"></rect>
         <line data-role="alert-line" class="mmc-alert-line"></line>
-        <text data-role="alert-label" class="mmc-warn-label"></text>
         <path data-role="index-path" class="mmc-line mmc-line-index"></path>
         <path data-role="balance-path" class="mmc-line mmc-line-balance"></path>
         <path data-role="ratio-path" class="mmc-line mmc-line-ratio"></path>
         <path data-role="pe-path" class="mmc-line mmc-line-pe"></path>
         <path data-role="cape-path" class="mmc-line mmc-line-cape"></path>
         <path data-role="maint-path" class="mmc-line mmc-line-maint"></path>
-        <circle data-role="index-dot" class="mmc-dot mmc-dot-index" r="4"></circle>
-        <circle data-role="balance-dot" class="mmc-dot mmc-dot-balance" r="4"></circle>
-        <circle data-role="ratio-dot" class="mmc-dot mmc-dot-ratio" r="4"></circle>
-        <circle data-role="pe-dot" class="mmc-dot mmc-pe" r="5"></circle>
-        <circle data-role="cape-dot" class="mmc-dot mmc-cape" r="5"></circle>
-        <circle data-role="maint-dot" class="mmc-dot mmc-dot-maint" r="5"></circle>
+        <g data-role="risk-days"></g>
         <line data-role="crosshair" class="mmc-crosshair"></line>
-        <rect data-role="hit" class="mmc-hit" x="58" y="18" width="644" height="228"></rect>
+        <g data-role="low"></g>
+        <g data-role="ends"></g>
+        <circle data-role="ratio-dot" class="mmc-dot mmc-dot-ratio" r="4.5"></circle>
+        <circle data-role="balance-dot" class="mmc-dot mmc-dot-balance" r="4.5"></circle>
+        <circle data-role="index-dot" class="mmc-dot mmc-dot-index" r="4.5"></circle>
+        <circle data-role="pe-dot" class="mmc-dot mmc-dot-pe" r="4.5"></circle>
+        <circle data-role="cape-dot" class="mmc-dot mmc-dot-cape" r="4.5"></circle>
+        <circle data-role="maint-dot" class="mmc-dot mmc-dot-maint" r="4.5"></circle>
+        <rect data-role="hit" class="mmc-hit" x="46" y="8" width="570" height="280"></rect>
       </svg>
       <div data-role="tooltip" class="mmc-tooltip" aria-hidden="true"></div>
     </div>
   </section>
 
+  <p class="mmc-note"><span class="mmc-wide">左右兩邊的刻度屬於哪條線，看圖下方兩角的標示；沒有標示的線各有自己的刻度，只看走勢方向。</span><span class="mmc-compact">左邊的刻度只屬於左下角標示的線；其他線看走勢方向，數值看上方六格。</span>本益比與席勒本益比是月底資料，其餘是每日資料。</p>
 </div>

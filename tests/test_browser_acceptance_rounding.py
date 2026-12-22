@@ -23,7 +23,7 @@ class BrowserAcceptanceRoundingTests(unittest.TestCase):
     def test_balance_legend_rounding_across_half_tenth(self):
         rows = self.legends('twse', financed_amount=[4290.94, 4290.95, 4290.96])
         self.assertEqual(rows, [['146.3%', '38,977', balance, '0.34%']
-                                for balance in ('4290.9', '4291.0', '4291.0')])
+                                for balance in ('4,290.9', '4,291.0', '4,291.0')])
 
     def test_maintenance_rounds_before_formatting(self):
         rows = self.legends('twse', maintenance=[132.44, 132.45, 132.46, 119.99])
@@ -45,4 +45,4 @@ class BrowserAcceptanceRoundingTests(unittest.TestCase):
     def test_december_11_tpex_legend(self):
         rows = self.legends('tpex', maintenance=[132.77], index=[290.7],
                             financed_amount=[1316.58], margin_market_cap_ratio=[1.615])
-        self.assertEqual(rows, [['132.8%', '290.7', '1316.6', '1.62%']])
+        self.assertEqual(rows, [['132.8%', '290.7', '1,316.6', '1.62%']])
