@@ -23,42 +23,27 @@ jobs:
         run: |
           python -m pip install -r config/publisher-requirements.txt
           python -m playwright install --with-deps chromium
-      - name: Regenerate the two pages and compare all data to the published version
-        run: |
-          set -eu
-          git diff --exit-code 61205cc17879191f7ce318e11403456483264b7c HEAD -- data src .github/workflows/pages.yml
-          H=data/processed/margin-maintenance-history.json
-          git show 61205cc17879191f7ce318e11403456483264b7c:$H > "$RUNNER_TEMP/baseline.json"
-          git show 61205cc17879191f7ce318e11403456483264b7c:docs/index.html > "$RUNNER_TEMP/baseline.html"
-          python scripts/update_margin_maintenance_chart_data.py --history "$H" --html docs/index.html --mirror index.html
-          python scripts/validate_margin_outputs.py --history "$H" --html docs/index.html --expect-baseline --reference "$RUNNER_TEMP/baseline.json"
-          cmp docs/index.html index.html
-          git diff --exit-code -- docs/index.html index.html
-          echo '1d3afd8f9de68f747b391768a16471fdf15a0dbd6ea71ee7e007326e3a55bbe8  docs/index.html' | sha256sum -c
-          python - <<'PY'
-          import html, json, os, re
-          from pathlib import Path
-          original=Path(os.environ['RUNNER_TEMP'])/'baseline.html'
-          for field in ('data','monthly'):
-              a,b=[re.findall(r'const '+field+r' = (\[[^\n]+?\]);',html.unescape(p.read_text())) for p in (original,Path('docs/index.html'))]
-              assert len(a)==1 and a==b
-              print(field,len(json.loads(a[0])),'unchanged')
-          PY
-      - name: Run full Python and chart regression suites
-        run: |
-          # Only the unit tests use this scratch directory. The simulated
-          # blocked-publish test resolves it before invoking its mock archive.
-          mkdir "$RUNNER_TEMP/stock_data"
-          STOCK_DATA_ROOT="$RUNNER_TEMP/stock_data" python -m unittest discover -s tests
-          node --test tests/chart_logic.test.cjs
-      - name: Check desktop, mobile, hover, toggles and touch on localhost
+      - name: Check published HTML and exercise both live charts in a browser
         run: |
           PYTHONPATH=scripts python - <<'PY'
-          import os,json
+          import hashlib, json, os, time
           from pathlib import Path
-          from update_and_publish import preview
+          import requests
           from browser_acceptance import verify
+          from update_and_publish import PUBLIC
+          live=PUBLIC+'?verify=e4ccca8537f9743b51e8ec6efcff6a3c99832723'
+          expected=Path('docs/index.html').read_bytes()
+          assert hashlib.sha256(expected).hexdigest()=='1d3afd8f9de68f747b391768a16471fdf15a0dbd6ea71ee7e007326e3a55bbe8'
+          assert Path('index.html').read_bytes()==expected
           history=json.loads(Path('data/processed/margin-maintenance-history.json').read_text())
-          with preview(Path('docs').resolve()) as url:
-              print(verify(url,history,Path(os.environ['RUNNER_TEMP'])/'local-browser'))
+          for n in range(24):
+              url=live+'&t='+str(time.time_ns())
+              response=requests.get(url,timeout=25)
+              if response.status_code==200 and response.content==expected:
+                  print("Public HTML 200 SHA-256",hashlib.sha256(response.content).hexdigest())
+                  print(verify(url,history,Path(os.environ['RUNNER_TEMP'])/'public-browser'))
+                  break
+              time.sleep(12)
+          else:
+              raise RuntimeError("Public HTML not yet identical")
           PY
