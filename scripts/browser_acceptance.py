@@ -28,6 +28,21 @@ def verify(url, history, output, *, monthly_path=None):
         frame=page.frame_locator('iframe')
         expect(frame.locator('[data-range="1y"]')).to_have_attribute('aria-pressed','true')
         expect(frame.locator('.mmc-updated')).to_contain_text(latest['twse']['date'].replace('-','/'))
+        def check_month_tooltip(market, cursor):
+            point=next(p for p in reversed(months) if p['d']<=cursor)
+            close=next(day for day in history['markets'][market] if day['date']==point['d'])
+            index=page.evaluate(LEGEND_VALUES_JS,dict(close,market=market))[1]
+            tooltip=frame.locator('[data-role="tooltip"][aria-hidden="false"]')
+            expect(tooltip).to_be_visible()
+            label='加權' if market=='twse' else '櫃買'
+            heading="月底估值 " + point['d'].replace('-','/')
+            if cursor!=point['d']:
+                heading+=f'　{label} {index}'
+            else:
+                expect(tooltip).to_contain_text(f'{label}指數：{index}')
+            expect(tooltip.locator('strong').last).to_have_text(heading)
+            for value in point[market]:
+                expect(tooltip).to_contain_text(f'{value:.2f}倍')
         def scales(chart):
             return chart.evaluate("""e => ({
               ticks: Array.from(e.querySelectorAll('[data-role="axes"] text'), n => [n.textContent, n.getAttribute('x'), n.getAttribute('y')]),
@@ -41,6 +56,8 @@ def verify(url, history, output, *, monthly_path=None):
             assert chart.locator('svg').count()==1
             assert chart.locator('[data-series]').count()==6
             assert chart.locator('[data-role="svg"] path[data-role$="-path"]').count()==6
+            header=chart.locator('.mmc-market-meta')
+            height=header.bounding_box()['height']
             axes[market]=scales(chart)
             assert axes[market]['visible']
             for name in ('maint','index','balance','ratio'):
@@ -52,13 +69,12 @@ def verify(url, history, output, *, monthly_path=None):
                 button.click()
                 expect(chart.locator(f'[data-role="{name}-path"]')).to_be_visible()
                 assert scales(chart)==axes[market], 'axis changed when enabling monthly overlay'
+                expect(header).not_to_contain_text('月底估值')
+                assert header.bounding_box()['height']==height, 'monthly overlay shifted the chart'
             # JS formatting, not Python bankers rounding, matches the actual UI.
             values=page.evaluate(LEGEND_VALUES_JS,dict(row,market=market))
             for role,value in zip(('maint-value','index-value','balance-value','ratio-value'),values):
                 expect(chart.locator(f'[data-role="{role}"]')).to_have_text(value)
-            expect(chart.locator('[data-role="month-date"]')).to_have_text(months[-1]['d'].replace('-','/'))
-            close=next(day for day in history['markets'][market] if day['date']==months[-1]['d'])
-            expect(chart.locator('[data-role="month-index"]')).to_have_text(page.evaluate(LEGEND_VALUES_JS,dict(close,market=market))[1])
             for role,value in zip(('pe-value','cape-value'),months[-1][market],strict=True):
                 expect(chart.locator(f'[data-role="{role}"]')).to_have_text(f'{value:.2f}倍')
             for series in ('maint','index','balance','ratio','pe','cape'):
@@ -97,11 +113,7 @@ def verify(url, history, output, *, monthly_path=None):
             assert len(dates)==2 and dates[0]==dates[1], 'cross-chart date mismatch'
             page.screenshot(path=str(output/f'tooltip-{market}.png'))
             cursor=frame.locator('[data-role="date"]').first.text_content().replace('/','-')
-            point=next(p for p in reversed(months) if p['d']<=cursor)
-            assert frame.locator('[data-role="month-date"]').all_text_contents()==[point['d'].replace('-','/')]*2
-            tooltip=frame.locator('[data-role="tooltip"][aria-hidden="false"]')
-            for value in point[market]:
-                expect(tooltip).to_contain_text(f'{value:.2f}倍')
+            check_month_tooltip(market,cursor)
             page.mouse.move(0,0)
         tw = frame.locator('[data-chart="twse"]')
         ot = frame.locator('[data-chart="tpex"]')
@@ -149,6 +161,7 @@ def verify(url, history, output, *, monthly_path=None):
         expect(frame.locator('[data-role="tooltip"][aria-hidden="false"]')).to_be_visible()
         dates=frame.locator('[data-role="date"]').all_text_contents()
         assert dates[0]==dates[1], 'touch date mismatch'
+        check_month_tooltip('tpex',dates[0].replace('/','-'))
         hit.dispatch_event('pointerup',point)
         expect(frame.locator('[data-role="date"]').first).to_have_text(latest['twse']['date'].replace('-','/'))
         page.set_viewport_size({'width':1280,'height':900})

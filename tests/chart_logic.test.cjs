@@ -67,16 +67,14 @@ test('monthly lines join real closes within the shared daily chart on desktop an
               replaceChildren(){},appendChild(){}};
     }
     const ctx = vm.createContext({monthly,bounds,isNarrow:()=>narrow,range:'all',
-      valuationSeries:['pe','cape'],node:shape, closeByDay:new Map(days.map(row=>[row.d,{ti:123,oi:342}])),
-      fmtIndex:(m,v)=>String(v)});
+      valuationSeries:['pe','cape'],node:shape});
     const api = vm.runInContext(dateHelpers +
       source.slice(source.indexOf('  const xFor ='),source.indexOf('  const indexFor =')) +
       source.slice(source.indexOf('  const fmtMultiple ='),source.indexOf('  function updateDetail')) +
       '\n({drawValuations,inspectValuations,xFor})',ctx);
     for (const market of ['twse','tpex']) {
       const c = {market,config:{index:market==='twse'?'ti':'oi'},seriesVisibility:{pe:true,cape:true}};
-      for (const key of ['monthLabel','monthDate','monthIndex',
-                         'pePath','capePath','peDot','capeDot','peValue','capeValue']) c[key]=shape();
+      for (const key of ['pePath','capePath','peDot','capeDot','peValue','capeValue']) c[key]=shape();
       api.drawValuations(c,days);
       for (const path of [c.pePath.d,c.capePath.d]) {
         assert.ok(path.startsWith('M'+api.xFor(1,5).toFixed(2)+','));
@@ -87,12 +85,12 @@ test('monthly lines join real closes within the shared daily chart on desktop an
       api.inspectValuations(c,0);
       assert.equal(c.peValue.textContent,'—');
       api.inspectValuations(c,2);
-      assert.equal(c.monthDate.textContent,'2026/10/30');
+      assert.equal(c.peValue.textContent,market==='twse'?'24.92倍':'21.00倍');
       assert.equal(c.peDot.cx,api.xFor(1,5));
       api.inspectValuations(c,4);
       assert.equal(c.capeDot.cx,api.xFor(3,5));
       const capePath = c.capePath.d;
-      assert.equal(c.monthDate.textContent,'2026/11/30');
+      assert.equal(c.peValue.textContent,market==='twse'?'20.03倍':'18.06倍');
       assert.equal(c.capeValue.textContent,market==='twse'?'39.76倍':'35.46倍');
       c.seriesVisibility.pe=false;
       api.drawValuations(c,days);
@@ -100,21 +98,57 @@ test('monthly lines join real closes within the shared daily chart on desktop an
       assert.equal(c.capePath.style.display,'');
       c.seriesVisibility.cape=false;
       api.drawValuations(c,days);
-      assert.equal(c.monthLabel.hidden,true);
+      assert.equal(c.month.enabled,false);
       c.seriesVisibility.cape=true;
       api.drawValuations(c,days);
       assert.equal(c.capePath.d,capePath);
-      assert.equal(c.monthLabel.hidden,false);
+      assert.equal(c.month.enabled,true);
       api.drawValuations(c,days.slice(2,3));
       api.inspectValuations(c,0);
       assert.equal(c.capePath.d,'');
       assert.equal(c.capeDot.style.display,'none');
-      assert.equal(c.monthDate.textContent,'2026/10/30');
+      assert.equal(c.peValue.textContent,market==='twse'?'24.92倍':'21.00倍');
       api.drawValuations(c,days.slice(3));
       api.inspectValuations(c,1);
       assert.equal(c.capeDot.cx,bounds.left);
       assert.equal(c.capeDot.style.display,'');
       assert.match(c.capePath.d,/^M[0-9.]+,[0-9.]+$/);
     }
+  }
+});
+
+test('month-end dates and closes only appear in the tooltip and use the correct day', () => {
+  const template = fs.readFileSync(path.join(__dirname, '../web/chart.html'), 'utf8');
+  assert.doesNotMatch(template, /月底估值|data-role="month-(label|date|index)"/);
+  const data = [
+    {d:'2026-11-27',ti:40500,oi:301},
+    {d:'2026-11-30',ti:41119.55,oi:303.09},
+    {d:'2026-12-21',ti:39521,oi:304.8},
+  ];
+  const monthly = [{d:'2026-11-30',twse:[20.03,39.76],tpex:[18.06,35.46]}];
+  const section = (start,end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+  const rect = { getBoundingClientRect:()=>({left:0,top:0,width:760,height:300}) };
+  for (const [market,label,close,today] of [['twse','加權','41,120','39,521'],['tpex','櫃買','303.1','304.8']]) {
+    const chart = {market,svg:rect,plot:rect,shown:{rows:data},seriesVisibility:{pe:true,cape:true,index:true},
+      tooltip:{...rect,style:{},setAttribute(){}}};
+    const render = vm.runInNewContext(
+      section('  const closeByDay =','  const charts =') + dateHelpers +
+      section('  const xFor =','  const stepFor =') + section('  const fmtMultiple =','  function drawValuations') +
+      'chart.config=configFor(chart.market);chart.month={series:monthsForDays(data,monthly),enabled:true};' +
+      section('    const showInteraction =','    bindPointer(chart, showInteraction)') +
+      '(i)=>{showInteraction(xFor(i,data.length));return chart.tooltip.innerHTML}',
+      {chart,data,monthly,window:{innerWidth:1280,innerHeight:900},isNarrow:()=>false,inspectRow(){}});
+    assert.doesNotMatch(render(0),/月底估值|本益比/);
+    assert.ok(render(2).includes(label+'指數：'+today));
+    assert.ok(render(2).includes('月底估值 2026/11/30　'+label+' '+close));
+    assert.equal(render(1).split(close).length-1,1);
+    chart.seriesVisibility.index=false;
+    assert.ok(render(1).includes('月底估值 2026/11/30　'+label+' '+close));
+    chart.seriesVisibility.pe=false;
+    assert.ok(render(2).includes('席勒本益比：'));
+    assert.doesNotMatch(render(2),/<br>本益比：/);
+    chart.month.enabled=false;
+    chart.seriesVisibility.cape=false;
+    assert.doesNotMatch(render(2),/月底估值|本益比/);
   }
 });

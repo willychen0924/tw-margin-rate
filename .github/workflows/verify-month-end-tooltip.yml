@@ -1,0 +1,61 @@
+name: Verify month-end tooltip
+on:
+  push:
+    branches: ['codex/verify-month-end-tooltip-61205cc']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install project test dependencies
+        run: |
+          python -m pip install -r config/publisher-requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Regenerate the two pages and compare all data to the published version
+        run: |
+          set -eu
+          git diff --exit-code 61205cc17879191f7ce318e11403456483264b7c HEAD -- data src .github/workflows/pages.yml
+          H=data/processed/margin-maintenance-history.json
+          git show 61205cc17879191f7ce318e11403456483264b7c:$H > "$RUNNER_TEMP/baseline.json"
+          git show 61205cc17879191f7ce318e11403456483264b7c:docs/index.html > "$RUNNER_TEMP/baseline.html"
+          python scripts/update_margin_maintenance_chart_data.py --history "$H" --html docs/index.html --mirror index.html
+          python scripts/validate_margin_outputs.py --history "$H" --html docs/index.html --expect-baseline --reference "$RUNNER_TEMP/baseline.json"
+          cmp docs/index.html index.html
+          git diff --exit-code -- docs/index.html index.html
+          echo '1d3afd8f9de68f747b391768a16471fdf15a0dbd6ea71ee7e007326e3a55bbe8  docs/index.html' | sha256sum -c
+          python - <<'PY'
+          import html, json, os, re
+          from pathlib import Path
+          original=Path(os.environ['RUNNER_TEMP'])/'baseline.html'
+          for field in ('data','monthly'):
+              a,b=[re.findall(r'const '+field+r' = (\[[^\n]+?\]);',html.unescape(p.read_text())) for p in (original,Path('docs/index.html'))]
+              assert len(a)==1 and a==b
+              print(field,len(json.loads(a[0])),'unchanged')
+          PY
+      - name: Run full Python and chart regression suites
+        run: |
+          python -m unittest discover -s tests
+          node --test tests/chart_logic.test.cjs
+      - name: Check desktop, mobile, hover, toggles and touch on localhost
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from update_and_publish import preview
+          from browser_acceptance import verify
+          history=json.loads(Path('data/processed/margin-maintenance-history.json').read_text())
+          with preview(Path('docs').resolve()) as url:
+              print(verify(url,history,Path(os.environ['RUNNER_TEMP'])/'local-browser'))
+          PY

@@ -35,9 +35,6 @@
       ratioDot: query('ratio-dot'),
       crosshair: query('crosshair'),
       hit: query('hit'),
-      monthLabel: query('month-label'),
-      monthDate: query('month-date'),
-      monthIndex: query('month-index'),
       pePath: query('pe-path'),
       capePath: query('cape-path'),
       peDot: query('pe-dot'),
@@ -290,7 +287,6 @@
     const domain = [low, low + 4 * step];
     const enabled = valuationSeries.some(name => chart.seriesVisibility[name]);
     chart.month = { series, indexByDate, domain, enabled };
-    chart.monthLabel.hidden = !enabled;
     valuationSeries.forEach((name, k) => {
       const path = chart[`${name}Path`];
       const d = indices.map((i, n) => {
@@ -307,8 +303,6 @@
     const { series, indexByDate, domain } = chart.month;
     const point = series[idx];
     const closeIndex = indexByDate.get(point?.d);
-    chart.monthDate.textContent = point ? point.d.replaceAll('-', '/') : '—';
-    chart.monthIndex.textContent = point ? fmtIndex(chart.market, closeByDay.get(point.d)[chart.config.index]) : '—';
     valuationSeries.forEach((name, k) => {
       const value = point?.[chart.market][k];
       chart[`${name}Value`].textContent = fmtMultiple(value);
@@ -500,7 +494,11 @@
       if (chart.seriesVisibility.balance) tooltipRows.push(`融資餘額：${fmtBalance(row[keys.balance])}億`);
       if (chart.seriesVisibility.ratio && Number.isFinite(row[keys.ratio])) tooltipRows.push(`融資市值比：${fmtRatio(row[keys.ratio])}%`);
       if (chart.month.enabled && point) {
-        tooltipRows.push(`<strong>月底估值 ${point.d.replaceAll('-', '/')}</strong>`);
+        const label = chart.market === 'twse' ? '加權' : '櫃買';
+        const close = closeByDay.get(point.d)[keys.index];
+        const suffix = row.d === point.d && chart.seriesVisibility.index
+          ? '' : `　${label} ${fmtIndex(chart.market, close)}`;
+        tooltipRows.push(`<strong>月底估值 ${point.d.replaceAll('-', '/')}${suffix}</strong>`);
         if (chart.seriesVisibility.pe) tooltipRows.push(`本益比：${fmtMultiple(point[chart.market][0])}`);
         if (chart.seriesVisibility.cape) tooltipRows.push(`席勒本益比：${fmtMultiple(point[chart.market][1])}`);
       }

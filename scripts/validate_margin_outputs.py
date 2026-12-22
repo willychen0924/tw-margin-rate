@@ -169,11 +169,6 @@ def validate_html(payload: dict[str, object], path: Path) -> None:
     if len(arrays) != 1 or json.loads(arrays[0]) != monthly:
         raise AssertionError("HTML 月估值與來源不一致")
     for role, values in (
-        ("month-date", [monthly[-1]["d"].replace("-", "/")] * 2),
-        ("month-index", [
-            format_index(m, next(row["index"] for row in reversed(payload["markets"][m])
-                                 if row["date"] == monthly[-1]["d"])) for m in ("twse", "tpex")
-        ]),
         ("pe-value", [f"{monthly[-1][m][0]:.2f}倍" for m in ("twse", "tpex")]),
         ("cape-value", [f"{monthly[-1][m][1]:.2f}倍" for m in ("twse", "tpex")]),
     ):
