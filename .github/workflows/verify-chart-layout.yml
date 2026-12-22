@@ -36,22 +36,29 @@ jobs:
         run: |
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
-      - name: Run the full desktop and phone acceptance on the preview
+      - name: Verify the deployed HTML byte for byte and exercise both live charts
         run: |
           python - <<'PY'
-          import json, os, http.server, threading, functools
           from pathlib import Path
+          import os, json, time, hashlib
+          from urllib.request import urlopen
+          from urllib.error import URLError
           from browser_acceptance import verify
-          h = json.loads(Path('data/processed/margin-maintenance-history.json').read_text())
-          handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory='docs')
-          with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as httpd:
-              t = threading.Thread(target=httpd.serve_forever, daemon=True)
-              t.start()
+          history = json.loads(Path('data/processed/margin-maintenance-history.json').read_text())
+          expected = Path('docs/index.html').read_bytes()
+          for attempt in range(30):
+              live = 'https://willychen0924.github.io/tw-margin-rate/?verify=8afbb75cb01db0a0d7a589e7f2c60a938f525bc9&t=' + str(time.time_ns())
               try:
-                  result = verify(f'http://127.0.0.1:{httpd.server_port}/index.html', h, Path(os.environ['RUNNER_TEMP'])/'browser')
-                  assert not result['errors'] and result['date']=='2026-12-22'
-                  print(result)
-              finally:
-                  httpd.shutdown()
-                  t.join()
+                  with urlopen(live, timeout=20) as response:
+                      if response.status == 200 and response.read() == expected:
+                          print('Public HTML 200 SHA-256', hashlib.sha256(expected).hexdigest())
+                          break
+              except URLError:
+                  pass
+              time.sleep(12)
+          else:
+              raise RuntimeError('The public content is not the reviewed candidate')
+          result = verify(live,history,Path(os.environ['RUNNER_TEMP'])/'public-browser')
+          assert not result['errors'] and result['date']=='2026-12-22'
+          print(result)
           PY
