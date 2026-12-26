@@ -101,7 +101,7 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(source.count('data-role=&quot;stat-maint-value&quot;'), 2)
         self.assertEqual(source.count('class=&quot;mmc-stat-percent&quot;'), 2)
         # 2026-12-23 核准的亮暗兩套配色。
-        for token in ("--mmc-page: #ece1d1;", "--mmc-surface: #fffdf9;", "--mmc-maint: #3569bd;",
+        for token in ("--mmc-page: #ece1d1;", "--mmc-surface: #fffdf9;", "--mmc-maint: #1557d6;",
                       "--mmc-page: #080d14;", "--mmc-surface: #15202d;", "--mmc-big: #e6bd62;"):
             self.assertIn(token, source)
         self.assertIn(":root[data-theme=&quot;dark&quot;]", source)
