@@ -175,12 +175,13 @@ class StockSplitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             StockSplit("2330", "2026-02-30", 2)
 
-    def test_checked_in_registry_has_only_six_verified_events(self):
+    def test_checked_in_registry_has_only_seven_verified_events(self):
         events = load_stock_splits(ROOT / "data/reference/verified-stock-splits.json")
         self.assertEqual([(e.stock_id, e.effective_date, e.new_shares_per_old_share) for e in events], [
             ("8932", "2026-03-09", 2), ("8937", "2026-04-13", 4),
             ("3086", "2026-04-20", 10), ("5904", "2026-08-10", 10),
             ("4747", "2026-08-31", 2), ("6949", "2026-09-07", 20),
+            ("6870", "2026-12-28", 4),
         ])
 
     def test_registry_rejects_duplicate_unsourced_and_other_actions(self):

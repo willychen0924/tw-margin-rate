@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'scripts'), str(ROOT/'src')]
 import build_margin_maintenance_history as builder
 from fetch_margin_money_history import TpexCertificateAdapter
+from tw_margin_rate.corporate_actions import load_stock_splits
 from tw_margin_rate.publication_reviews import reviewed, absent_position_review
 from tw_margin_rate.timing import timed, measured
 import risk_review as risk
@@ -107,15 +108,39 @@ def fetch(review):
                 sources.append(future.result())
     save(OUT/'source-manifest.json',sources)
 
+def convert_prior_units(previous, day, splits, costs, prices):
+    # Independent of the builder's SplitCursor: the seed already includes
+    # every split through its close. Official lots are in current units.
+    require(previous < day, '獨立驗算日期未遞增')
+    applied = {}
+    for event in splits:
+        if previous < event.effective_date <= day:
+            code, factor = event.stock_id, event.new_shares_per_old_share
+            if code in costs:
+                costs[code] /= factor
+            if code in prices:
+                prices[code] /= factor
+            applied[code] = applied.get(code, 1) * factor
+    return applied
+
+
 @timed('官方逐股獨立計算')
 def check():
     seed=json.loads((OUT/'seed-state.json').read_text())
+    require(seed['date']==SEED, '獨立驗算起始日期不符')
+    registry=ROOT/'data/reference/verified-stock-splits.json'
+    splits=load_stock_splits(registry)
+    meta=HISTORY['metadata']['stock_splits']
+    require(meta['sha256']==hashlib.sha256(registry.read_bytes()).hexdigest()
+            and meta['event_count']==len(splits), '拆股清單與候選不符')
     costs=dict(seed['cost']);prices=dict(seed['price'])
     previous=pd.read_json(OUT/f'portfolio-{SEED}.json',dtype={'stock_id':str}).set_index('stock_id')
     previous_q=previous.MarginPurchaseTodayBalance.to_dict()
 
     result={'window':[DAYS[0],DAYS[-1]],'days':[],'scope':'Official margin, effective closes, scalar daily costs, market universe and published aggregates; seed from a fresh 2001 full replay.', 'formal_hashes':hashes()}
-    for day in DAYS:
+    result['split_factors']={}
+    for prior_day,day in zip([SEED]+DAYS,DAYS):
+        result['split_factors'][day]=convert_prior_units(prior_day,day,splits,costs,prices)
         local_m=pd.read_parquet(STOCK_DATA/f'raw/chips_margin/{day[:4]}/{day}.parquet');local_m.stock_id=local_m.stock_id.astype(str);local_m=local_m.set_index('stock_id')
         local_p=pd.read_parquet(STOCK_DATA/f'raw/prices/{day[:4]}/{day}.parquet');local_p.stock_id=local_p.stock_id.astype(str);local_p=local_p.set_index('stock_id')
         fresh=pd.read_json(OUT/f'portfolio-{day}.json',dtype={'stock_id':str}).set_index('stock_id')

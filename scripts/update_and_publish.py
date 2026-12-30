@@ -238,6 +238,15 @@ def execute(out,state,verify_only=False):
     for market in ('twse','tpex'):
         require([r['date'] for r in payload['markets'][market] if r['date']>prior]==expected,'新增期間缺少應有交易日；不可跨過缺漏日發布')
     review = Review()
+    def fetch_scope(day):
+        from fetch_market_cap_history import TWSE_MI_INDEX_URL
+        from tw_margin_rate.revisions import json_bytes
+        with requests.Session() as session:
+            data=request_json(session,'GET',TWSE_MI_INDEX_URL,
+                              params={'date':day.replace('-',''),'type':'ALLBUT0999','response':'json'})
+        (out/f'twse-scope-{day}.json').write_bytes(json_bytes(data))
+        return data
+
     def fetch_shares(day):
         with requests.Session() as session:
             data=request_json(session,'GET','https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS',
@@ -247,7 +256,7 @@ def execute(out,state,verify_only=False):
     with review.checking('歷史市值修訂'):
         old_ledger=json.loads((ROOT/'data/reference/market-cap-revisions.json').read_text())
         new_ledger=json.loads((candidate/'market-cap-revisions.json').read_text())
-        assess_caps(review,candidate,stock,old_ledger['changes'],new_ledger['changes'],fetch_shares)
+        assess_caps(review,candidate,stock,old_ledger['changes'],new_ledger['changes'],fetch_shares,fetch_scope)
     state['stage']='官方獨立驗算與公司行動';write_report(out,state)
     print('核對官方逐股資料、獨立成本、公司行動與變動來源…',flush=True)
     with review.checking('官方來源及第二次全量重算'):

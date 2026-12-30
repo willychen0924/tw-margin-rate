@@ -1,0 +1,21 @@
+{
+  "policy": "exact_verified_split_residuals_only",
+  "market": "tpex",
+  "code": "6870",
+  "split_date": "2026-12-28",
+  "factor": 4,
+  "source": "https://www.tpex.org.tw/storage/about_otc_news/2026/12/1796783094268_1688832_news.pdf",
+  "balance_source": "https://www.tpex.org.tw/www/zh-tw/margin/balance",
+  "quantity_order": ["yesterday", "buy", "sell", "cash_repayment", "today"],
+  "quantities": {
+    "2026-12-24": [1254, 0, 0, 0, 1254],
+    "2026-12-28": [4950, 49, 282, 56, 4661],
+    "2026-12-29": [4727, 277, 283, 0, 4721]
+  },
+  "closes": {"2026-12-24": 531.0, "2026-12-28": 119.5, "2026-12-29": 124.5},
+  "adjustments": [
+    {"previous": "2026-12-24", "date": "2026-12-28", "factor": 4, "residual": -66},
+    {"previous": "2026-12-28", "date": "2026-12-29", "factor": 1, "residual": 66}
+  ],
+  "limits": "僅核對這兩筆官方跨日餘額。兩筆分別計入風險，不推定實際調帳原因。不得調整官方張數、修改歷史或核准市值修訂。"
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-09-08",
-  "scope": "Six verified 2026 stock splits. This is not a complete historical corporate-action database. Cash capital reductions, stock dividends and unexplained balance revisions are not stock splits.",
+  "reviewed_on": "2026-12-30",
+  "scope": "Seven verified 2026 stock splits. This is not a complete historical corporate-action database. Cash capital reductions, stock dividends and unexplained balance revisions are not stock splits.",
   "events": [
     {
       "stock_id": "8932", "name": "智通", "type": "stock_split",
@@ -38,6 +38,12 @@
       "effective_date": "2026-09-07", "new_shares_per_old_share": 20,
       "old_par_value": 10, "new_par_value": 0.5,
       "sources": [{"title": "TWSE 新股上市公告（玉山證券轉載）：65,580,050 股改 1,311,601,000 股，9/7 開始交易", "url": "https://m.esunsec.com.tw/news/instant-detail.aspx?id=%7B0BA183D6-61C4-4032-B575-FFD0BE1F7DE7%7D"}]
+    },
+    {
+      "stock_id": "6870", "name": "騰雲", "type": "stock_split",
+      "effective_date": "2026-12-28", "new_shares_per_old_share": 4,
+      "old_par_value": 10, "new_par_value": 2.5,
+      "sources": [{"title": "TPEx：騰雲面額 10 元改為 2.5 元，12/16 舊股最後交易、12/28 新股開始買賣", "url": "https://www.tpex.org.tw/storage/about_otc_news/2026/12/1796783094268_1688832_news.pdf"}]
     }
   ]
 }

@@ -4,9 +4,13 @@ from contextlib import contextmanager
 from datetime import date
 import json
 import math
+from pathlib import Path
 import re
 
 import pandas as pd
+from tw_margin_rate.corporate_actions import load_stock_splits
+
+REFERENCE = Path(__file__).resolve().parents[1]/'data/reference'
 
 START = '2026-12-21'  # Earlier human decisions must never fall through to automatic review.
 LIMIT_PP = 0.01
@@ -170,6 +174,45 @@ def stress(rate, debt, low, high):
     return max(0., -rate*low/(debt+low), rate*high/(debt+high))
 
 
+def checked_split_pairs(seed, days, snapshots, report, events):
+    """Bind the two reviewed transitions to the registry and actual source rows.
+
+    This is deliberately not a general adjustment whitelist. Repeated checks
+    of the last day must also match its own seed, without converting it again.
+    """
+    if not {'2026-12-28','2026-12-29'}.intersection(days):
+        return {}
+    record = json.loads((REFERENCE/'publication-review-20261230.json').read_text())
+    market, code = record['market'], record['code']
+    ensure(record['policy']=='exact_verified_split_residuals_only'
+           and (market,code)==('tpex','6870')
+           and [(a['date'],a['factor'],a['residual']) for a in record['adjustments']]
+           == [('2026-12-28',4,-66),('2026-12-29',1,66)], '拆股餘額審核範圍不符')
+    pairs = {}
+    registry = load_stock_splits(REFERENCE/'verified-stock-splits.json')
+    previous = dict(zip(days,[seed,*days]))
+    for a in record['adjustments']:
+        day, prev = a['date'], a['previous']
+        if day not in previous:
+            continue
+        key = (day,market,code)
+        factor = a['factor']
+        ensure(any(e.stock_id==code and e.effective_date==record['split_date']=='2026-12-28'
+                   and e.new_shares_per_old_share==record['factor']==4 for e in registry)
+               and report['split_factors'][day].get(code,1)==factor
+               and prev==previous[day] and key not in events, f'{day} {code} 拆股或前日不符')
+        for d in (prev, day):
+            official, positions = snapshots[d]
+            ensure(official.get(code)==(market,tuple(record['quantities'][d]))
+                   and code in positions and positions[code]['close']==record['closes'][d],
+                   f'{d} {code} 已核准融資明細或價格改變')
+        prior = snapshots[prev][0][code][1][-1]
+        opening = snapshots[day][0][code][1][0]
+        ensure(opening-prior*factor==a['residual'], f'{day} {code} 換股餘額不符')
+        pairs[key] = factor
+    return pairs
+
+
 def assess_positions(review, out, stock, seed, days, pending, report, fetch_detail):
     """Return only exact, corroborated pairs. No saved decision is used as input."""
     snapshots = {}
@@ -182,6 +225,9 @@ def assess_positions(review, out, stock, seed, days, pending, report, fetch_deta
             day, market, code = key = action_key(event)
             ensure(day in days and key not in events, f'{code} 事件重複或超出日期')
             events[key] = event
+    split_pairs = {}
+    with review.checking('已核准拆股與跨日明細'):
+        split_pairs = checked_split_pairs(seed,days,snapshots,report,events)
     allowed = set()
     totals = defaultdict(lambda: [0., 0.])
     for prev,day in zip([seed,*days],days):
@@ -242,14 +288,26 @@ def assess_positions(review, out, stock, seed, days, pending, report, fetch_deta
                     ensure(code in before and code in after, '缺少持倉或成本')
                     if event:
                         ensure(code not in result['carried_codes'], '恢復交易日無有效收盤價')
-                    facts, lo, hi = scenario(before[code],after[code],reduction)
+                    prior = before[code]
+                    factor = split_pairs.get((day,m,code))
+                    if factor is not None:
+                        ensure(code not in result['carried_codes'], '拆股核對日無有效收盤價')
+                        # Normalize only the hypothetical old position. Keep
+                        # the reported raw pair and both official rows intact.
+                        prior = dict(prior, MarginPurchaseTodayBalance=gaps[code][0]*factor,
+                                     average_cost=prior['average_cost']/factor)
+                    facts, lo, hi = scenario(prior,after[code],reduction)
+                    if factor is not None:
+                        facts.update(factor=factor, normalized_prior=facts.pop('prior'))
+                        review.notes.append(f'{label} {code} 原餘額 {gaps[code][0]} 張，'
+                                            f'同單位差異 {facts["change"]:+} 張，僅核准本筆')
                     case.update(facts, impact_pp=stress(rate,debt,lo,hi))
                     lower += lo
                     upper += hi
                     if event:
                         review.notes.append(f'{label} {code} 減資：{facts["prior"]}→{facts["opening"]} 張，'
                                             f'換股推算差 {facts["residual"]:+.2f} 張，情境影響 {case["impact_pp"]:.6f} 點')
-                    if code in gaps and abs(facts['change']) > 10:
+                    if code in gaps and abs(gaps[code][1]-gaps[code][0]) > 10:
                         candidates.add((day,m,code,*gaps[code]))
             # Bound both directions separately, including small gaps and earlier
             # days in this batch. Opposing quantities cannot cancel one another.
